@@ -1,10 +1,10 @@
 {
-  "observed_at": "2026-11-28T16:39:47.803196+00:00",
-  "elapsed_s": 398.8,
+  "observed_at": "2026-11-28T17:39:30.938771+00:00",
+  "elapsed_s": 384.2,
   "counts": {
-    "funding_sweep": 131,
+    "funding_sweep": 34,
     "open_interest_sweep": 50,
-    "funding": 0,
+    "funding": 97,
     "open_interest": 81,
     "liquidations": 50,
     "oi_coinalyze": 50,
@@ -18,8 +18,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-28 16:00:00+00:00",
-      "age_hours": 0.6618894416666666,
+      "max_ts": "2026-11-28 17:00:00+00:00",
+      "age_hours": 0.6582412719444445,
       "duplicate_rows": 76404
     },
     "open_interest": {
@@ -29,8 +29,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-28 16:00:00+00:00",
-      "age_hours": 0.6618894416666666,
+      "max_ts": "2026-11-28 17:00:00+00:00",
+      "age_hours": 0.6582412719444445,
       "duplicate_rows": 132843
     },
     "ohlcv": {
@@ -40,8 +40,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-28 15:00:00+00:00",
-      "age_hours": 1.6618894416666667,
+      "max_ts": "2026-11-28 16:00:00+00:00",
+      "age_hours": 1.6582412719444444,
       "duplicate_rows": 5964
     },
     "liquidations": {
@@ -51,8 +51,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-28 15:00:00+00:00",
-      "age_hours": 1.6618894416666667,
+      "max_ts": "2026-11-28 16:00:00+00:00",
+      "age_hours": 1.6582412719444444,
       "duplicate_rows": 98262
     },
     "options_dvol": {
@@ -63,7 +63,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-11-28 00:00:00+00:00",
-      "age_hours": 16.661889441666666,
+      "age_hours": 17.658241271944444,
       "duplicate_rows": 4022
     },
     "options_chain": {
@@ -74,7 +74,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-11-28 01:32:21.167926+00:00",
-      "age_hours": 15.12267612888889,
+      "age_hours": 16.11902795916667,
       "duplicate_rows": 8988
     }
   },
