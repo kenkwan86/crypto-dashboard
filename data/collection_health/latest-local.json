@@ -1,14 +1,16 @@
 {
-  "observed_at": "2026-11-29T16:39:18.348949+00:00",
-  "elapsed_s": 373.2,
+  "observed_at": "2026-11-30T01:31:32.982868+00:00",
+  "elapsed_s": 383.8,
   "counts": {
-    "funding_sweep": 131,
-    "open_interest_sweep": 50,
-    "funding": 0,
+    "funding_sweep": 453,
+    "open_interest_sweep": 450,
+    "funding": 97,
     "open_interest": 81,
-    "liquidations": 50,
-    "oi_coinalyze": 50,
-    "ohlcv": 50
+    "liquidations": 450,
+    "oi_coinalyze": 450,
+    "ohlcv": 450,
+    "options_dvol": 24,
+    "options_chain": 1712
   },
   "coverage": {
     "funding": {
@@ -18,8 +20,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 16:00:00+00:00",
-      "age_hours": 0.6547383297222222,
+      "max_ts": "2026-11-30 01:00:00+00:00",
+      "age_hours": 0.524798081388889,
       "duplicate_rows": 77152
     },
     "open_interest": {
@@ -29,8 +31,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 16:00:00+00:00",
-      "age_hours": 0.6547383297222222,
+      "max_ts": "2026-11-30 01:00:00+00:00",
+      "age_hours": 0.524798081388889,
       "duplicate_rows": 133943
     },
     "ohlcv": {
@@ -40,8 +42,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 15:00:00+00:00",
-      "age_hours": 1.6547383297222222,
+      "max_ts": "2026-11-30 00:00:00+00:00",
+      "age_hours": 1.5247980813888888,
       "duplicate_rows": 5964
     },
     "liquidations": {
@@ -51,8 +53,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 15:00:00+00:00",
-      "age_hours": 1.6547383297222222,
+      "max_ts": "2026-11-30 00:00:00+00:00",
+      "age_hours": 1.5247980813888888,
       "duplicate_rows": 99362
     },
     "options_dvol": {
@@ -62,8 +64,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 12:00:00+00:00",
-      "age_hours": 4.654738329722222,
+      "max_ts": "2026-11-30 00:00:00+00:00",
+      "age_hours": 1.5247980813888888,
       "duplicate_rows": 4166
     },
     "options_chain": {
@@ -73,8 +75,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-11-29 13:46:57.427437+00:00",
-      "age_hours": 2.872119597222222,
+      "max_ts": "2026-11-30 01:31:28.964247+00:00",
+      "age_hours": 8.579055555555556e-05,
       "duplicate_rows": 8988
     }
   },
