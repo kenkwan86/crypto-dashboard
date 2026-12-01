@@ -1,16 +1,14 @@
 {
-  "observed_at": "2026-12-01T01:11:03.978198+00:00",
-  "elapsed_s": 398.8,
+  "observed_at": "2026-12-01T01:38:56.595415+00:00",
+  "elapsed_s": 349.7,
   "counts": {
-    "funding_sweep": 652,
-    "open_interest_sweep": 600,
-    "funding": 97,
-    "open_interest": 81,
-    "liquidations": 600,
-    "oi_coinalyze": 600,
-    "ohlcv": 600,
-    "options_dvol": 48,
-    "options_chain": 1646
+    "funding_sweep": 0,
+    "open_interest_sweep": 0,
+    "funding": 0,
+    "open_interest": 0,
+    "liquidations": 0,
+    "oi_coinalyze": 0,
+    "ohlcv": 0
   },
   "coverage": {
     "funding": {
@@ -21,7 +19,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 01:00:00+00:00",
-      "age_hours": 0.18402029222222224,
+      "age_hours": 0.6486233441666667,
       "duplicate_rows": 78002
     },
     "open_interest": {
@@ -32,7 +30,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 01:00:00+00:00",
-      "age_hours": 0.18402029222222224,
+      "age_hours": 0.6486233441666667,
       "duplicate_rows": 135227
     },
     "ohlcv": {
@@ -43,7 +41,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 00:00:00+00:00",
-      "age_hours": 1.1840202922222223,
+      "age_hours": 1.6486233441666667,
       "duplicate_rows": 5964
     },
     "liquidations": {
@@ -54,7 +52,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 00:00:00+00:00",
-      "age_hours": 1.1840202922222223,
+      "age_hours": 1.6486233441666667,
       "duplicate_rows": 100612
     },
     "options_dvol": {
@@ -65,7 +63,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 00:00:00+00:00",
-      "age_hours": 1.1840202922222223,
+      "age_hours": 1.6486233441666667,
       "duplicate_rows": 4166
     },
     "options_chain": {
@@ -76,7 +74,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-01 01:11:02.186048+00:00",
-      "age_hours": 7.972333333333333e-05,
+      "age_hours": 0.4646827752777778,
       "duplicate_rows": 8988
     }
   },
