@@ -1,57 +1,58 @@
 {
-  "observed_at": "2026-12-02T06:29:15.598485+00:00",
-  "elapsed_s": 3.2,
+  "observed_at": "2026-12-02T06:40:53.679935+00:00",
+  "elapsed_s": 386.5,
   "counts": {
-    "funding_sweep": 0,
-    "open_interest_sweep": 0,
-    "funding": 0,
-    "open_interest": 0,
-    "liquidations": 0,
-    "oi_coinalyze": 0
+    "funding_sweep": 186,
+    "open_interest_sweep": 200,
+    "funding": 97,
+    "open_interest": 81,
+    "liquidations": 200,
+    "oi_coinalyze": 200,
+    "ohlcv": 200
   },
   "coverage": {
     "funding": {
       "expected": 131,
-      "healthy": 0,
-      "stale": 131,
+      "healthy": 131,
+      "stale": 0,
       "missing": 0,
       "unknown_time": 0,
-      "status": "degraded",
-      "max_ts": "2026-12-02 02:00:00+00:00",
-      "age_hours": 4.487009870277777,
+      "status": "healthy",
+      "max_ts": "2026-12-02 06:00:00+00:00",
+      "age_hours": 0.6810071733333334,
       "duplicate_rows": 79090
     },
     "open_interest": {
       "expected": 181,
-      "healthy": 0,
-      "stale": 181,
+      "healthy": 181,
+      "stale": 0,
       "missing": 0,
       "unknown_time": 0,
-      "status": "degraded",
-      "max_ts": "2026-12-02 02:00:00+00:00",
-      "age_hours": 4.487009870277777,
+      "status": "healthy",
+      "max_ts": "2026-12-02 06:00:00+00:00",
+      "age_hours": 0.6810071733333334,
       "duplicate_rows": 136861
     },
     "ohlcv": {
       "expected": 50,
-      "healthy": 0,
-      "stale": 50,
+      "healthy": 50,
+      "stale": 0,
       "missing": 0,
       "unknown_time": 0,
-      "status": "degraded",
-      "max_ts": "2026-12-02 01:00:00+00:00",
-      "age_hours": 5.487009870277777,
+      "status": "healthy",
+      "max_ts": "2026-12-02 05:00:00+00:00",
+      "age_hours": 1.6810071733333332,
       "duplicate_rows": 5964
     },
     "liquidations": {
       "expected": 50,
-      "healthy": 0,
-      "stale": 50,
+      "healthy": 50,
+      "stale": 0,
       "missing": 0,
       "unknown_time": 0,
-      "status": "degraded",
-      "max_ts": "2026-12-02 01:00:00+00:00",
-      "age_hours": 5.487009870277777,
+      "status": "healthy",
+      "max_ts": "2026-12-02 05:00:00+00:00",
+      "age_hours": 1.6810071733333332,
       "duplicate_rows": 102212
     },
     "options_dvol": {
@@ -62,7 +63,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-02 00:00:00+00:00",
-      "age_hours": 6.487009870277777,
+      "age_hours": 6.681007173333333,
       "duplicate_rows": 4166
     },
     "options_chain": {
@@ -73,9 +74,9 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-02 02:05:48.873761+00:00",
-      "age_hours": 4.390100492222222,
+      "age_hours": 4.584097795277778,
       "duplicate_rows": 8988
     }
   },
-  "status": "degraded"
+  "status": "healthy"
 }
