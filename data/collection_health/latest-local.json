@@ -1,6 +1,6 @@
 {
-  "observed_at": "2026-12-03T17:39:21.895949+00:00",
-  "elapsed_s": 376.5,
+  "observed_at": "2026-12-03T18:39:20.471859+00:00",
+  "elapsed_s": 375.4,
   "counts": {
     "funding_sweep": 34,
     "open_interest_sweep": 50,
@@ -18,8 +18,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-12-03 17:00:00+00:00",
-      "age_hours": 0.6557431386111111,
+      "max_ts": "2026-12-03 18:00:00+00:00",
+      "age_hours": 0.6553234219444445,
       "duplicate_rows": 79770
     },
     "open_interest": {
@@ -29,8 +29,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-12-03 17:00:00+00:00",
-      "age_hours": 0.6557431386111111,
+      "max_ts": "2026-12-03 18:00:00+00:00",
+      "age_hours": 0.6553234219444445,
       "duplicate_rows": 137861
     },
     "ohlcv": {
@@ -40,8 +40,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-12-03 16:00:00+00:00",
-      "age_hours": 1.6557431386111112,
+      "max_ts": "2026-12-03 17:00:00+00:00",
+      "age_hours": 1.6553234219444446,
       "duplicate_rows": 5964
     },
     "liquidations": {
@@ -51,8 +51,8 @@
       "missing": 0,
       "unknown_time": 0,
       "status": "healthy",
-      "max_ts": "2026-12-03 16:00:00+00:00",
-      "age_hours": 1.6557431386111112,
+      "max_ts": "2026-12-03 17:00:00+00:00",
+      "age_hours": 1.6553234219444446,
       "duplicate_rows": 103212
     },
     "options_dvol": {
@@ -63,7 +63,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-03 04:00:00+00:00",
-      "age_hours": 13.655743138611111,
+      "age_hours": 14.655323421944445,
       "duplicate_rows": 4166
     },
     "options_chain": {
@@ -74,7 +74,7 @@
       "unknown_time": 0,
       "status": "healthy",
       "max_ts": "2026-12-03 05:41:38.101287+00:00",
-      "age_hours": 11.961826114444444,
+      "age_hours": 12.961406397777777,
       "duplicate_rows": 8988
     }
   },
