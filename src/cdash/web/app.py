@@ -1,7 +1,9 @@
 """HUD-style shell. Requests read one immutable serving generation, never market storage."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pandas as pd
 import plotly
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -11,6 +13,10 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from cdash.paths import DataPaths, data_paths
 from cdash.serving import reader
+
+from .formatting import FILTERS
+from .health import summaries
+from .pages import build_page
 
 HERE = Path(__file__).parent
 NAV_GROUPS = (
@@ -24,7 +30,7 @@ NAV_GROUPS = (
 )
 
 
-def health_context(snapshot):
+def health_context(snapshot, now):
     """Present published facts only; missing operational history stays explicitly unknown."""
     health = snapshot.json('health') or {}
     sources = []
@@ -36,7 +42,19 @@ def health_context(snapshot):
     if latest is not None and {'asset_class', 'instrument_id'} <= set(latest.columns):
         unknown = sorted(latest.loc[latest.asset_class == 'unclassified',
                                     'instrument_id'].dropna().unique())
-    return dict(health=health, sources=sources, unclassified=unknown)
+    jobs = {}
+    for run in health.get('jobs', health.get('run_times', [])):
+        if str(run.get('job', '')).startswith('backfill-'):
+            name = run['job']
+            if name not in jobs or str(run.get('started_at')) > str(jobs[name].get('started_at')):
+                jobs[name] = run
+    for item in sources:
+        if item['source'].startswith('backfill-'):
+            name = item['source'].split(':')[0]
+            if name not in jobs:
+                jobs[name] = dict(job=name, status=item.get('status'), started_at=item.get('as_of'))
+    chips, groups = summaries(sources, now)
+    return dict(health=health, sources=chips, source_groups=groups, jobs=list(jobs.values()), unclassified=unknown)
 
 
 def create_app(paths: DataPaths | None = None) -> FastAPI:
@@ -44,6 +62,7 @@ def create_app(paths: DataPaths | None = None) -> FastAPI:
     app = FastAPI(title='Crypto Dashboard')
     app.state.paths = paths
     templates = Jinja2Templates(directory=HERE / 'templates')
+    templates.env.filters.update(FILTERS)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware('http')
@@ -70,9 +89,15 @@ def create_app(paths: DataPaths | None = None) -> FastAPI:
         title = next((label for _, pages in NAV_GROUPS for label, path in pages
                       if path == route), 'Market detail' if route.startswith('/m/') else 'Wallet profile')
         phase = 4 if route in {'/wallets', '/flow', '/consensus'} or route.startswith('/wallet/') else 5 if route == '/setups' else None
-        return templates.TemplateResponse(request=request, name='page.html', context={
+        now = pd.Timestamp(datetime.now(UTC))
+        sections, status = build_page(
+            snapshot, '/m/' if route.startswith('/m/') else route, paths,
+            now=pd.Timestamp(snapshot.as_of) if snapshot.as_of else pd.Timestamp(datetime.now(UTC)),
+            instrument=request.path_params.get('instrument'),
+        )
+        return templates.TemplateResponse(request=request, name='page.html', status_code=status, context={
             'snapshot': snapshot, 'nav_groups': NAV_GROUPS, 'title': title,
-            'phase': phase, **health_context(snapshot),
+            'phase': phase, 'sections': sections, 'now': now, **health_context(snapshot, now),
         })
 
     for _, pages in NAV_GROUPS:

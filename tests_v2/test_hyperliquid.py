@@ -336,8 +336,12 @@ def test_tick_transaction_rolls_back(monkeypatch):
     monkeypatch.setattr(pipeline, 'publish', broken_publish)
     client, _ = make_client(handler)
     try:
-        with pytest.raises(RuntimeError, match='Injected'):
-            tick(data_paths(), NOW, client=client)
+        assert tick(data_paths(), NOW, client=client) == 1
+        log = (data_paths().logs / 'tick.log').read_text()
+        assert 'Traceback (most recent call last)' in log
+        assert 'RuntimeError: Injected transaction failure' in log
+        status = json.loads((data_paths().status / 'tick.json').read_text())
+        assert status['quality_events'][-1]['message'] == 'Job failed (RuntimeError)'
         with market.connect(data_paths()) as conn:
             for table in ['instruments', 'market_snapshots', 'runs']:
                 assert conn.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0

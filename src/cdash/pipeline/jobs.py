@@ -7,6 +7,7 @@ from uuid import uuid4
 import pandas as pd
 
 from cdash.ops.locks import LockBusy, run_lock
+from cdash.pipeline.diagnostics import log_exception
 from cdash.pipeline.tick import publish
 from cdash.sources.hyperliquid import timestamp
 from cdash.sources.result import Result
@@ -92,6 +93,7 @@ def execute(paths, job, now, fetch):
             status, code = 'busy', 75
             errors.append(dict(source='db', message='Database lock busy after 300 seconds'))
         except Exception as error:
+            log_exception(paths, job)
             status, code = 'failed', 1
             errors.append(dict(source='write', message=f'Job failed ({type(error).__name__})'))
         target = paths.status / f'{job}.json'

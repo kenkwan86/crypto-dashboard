@@ -22,9 +22,10 @@ empty `as_of, source` frames with a “not built by collect or daily yet” note
 |---|---|---|---|
 | latest_snapshots | parquet | Latest snapshot at/before now per active instrument, plus instrument metadata; `funding_per_hour = funding_rate / funding_interval_h`, `funding_annualised = per_hour * 8760`, `funding_baseline` (HIP-3 only, within 1e-12 of 0.00000625/h), `mark_oracle_premium = mark_px/oracle_px - 1`, `bucket`, `oi_change_{1h,24h,7d}`, `oi_delta_{1h,24h,7d}`, `funding_change_{1h,24h,7d}` | Home, Crypto, Tradfi, Market, Leverage |
 | snapshots_48h | parquet | `ts, instrument_id, mark_px, oracle_px, oi_usd, funding_rate, premium, source, as_of`; last native observation in each five-minute bucket in inclusive [now−48h, now], OI **above $1M at that observation**, non-delisted instruments only | Home, Crypto, Tradfi, Market |
-| leverage_map | parquet | `bucket, oi_usd, markets, observed_at` (oldest contributing observation), `oi_change_24h, oi_change_7d, source, as_of`; sum native-venue latest OI, change only with a complete matched prior cohort | Home, Leverage |
+| leverage_map | parquet | `bucket, hl_oi_usd, reference_oi_usd, markets, observed_at` (oldest contributing observation), `{hl,reference}_oi_change_{1h,24h,7d}, source, as_of`; separate Hyperliquid and Binance+Bybit cohorts, change only with a complete matched prior cohort | Home, Leverage |
 | movers | parquet | `instrument_id, metric` (oi/funding), `period` (1h/24h), `direction, change, observed_at, source, as_of`; top ten positive and negative changes per metric/window | Home, Leverage |
 | offhours_board | parquet | Latest equity/index NYSE rows plus `cash_session_open, calendar_source, last_session_close, cash_date, cash_close, cash_source, move_since_cash_close, note`; move is current perp mark / latest completed cash close − 1, not the return of the perp from its own earlier mark | Home, Tradfi |
+| liquidations_24h | parquet | `symbol, source, long_usd, short_usd, total_usd, observed_hours, long_hours, short_hours, observed_at, window_start, window_end, coverage, as_of`; hourly rows from the keyed liquidations table in [floor(now to hour)−24h, floor(now to hour)), grouped by coin and source. USD sums of observed rows only; complete requires 24 observations for both sides. Missing hours are labelled partial; absent coins stay unavailable. No daily rows or fallback | Home cascade monitor, Crypto |
 | health | JSON | `run_id, generation_id, as_of, source, per_source_status, quality_events, coverage, unclassified_instrument_count, run_times, data_root_bytes, disk`; source statuses include `last_good_at, failing_streak, status, rows, coverage, source, as_of` | Health, trust strip |
 
 Snapshot fields retained: `instrument_id, ts, mark_px, oracle_px, mid_px, prev_day_px,
@@ -37,7 +38,16 @@ measures mark versus oracle. No spot leadership or wallet cluster value is inven
 
 OI/funding changes match instrument **and source**, using the newest observation
 in (now−window−1h, now−window]. A missing denominator stays null; no cross-source
-splice or zero fill occurs. Latest rows may be stale; consult `ts`. Buckets are
+splice or zero fill occurs. Current rows require an observation within 15 minutes for native Hyperliquid ticks
+and two hours for hourly sources (including legacy HL); boundaries are inclusive.
+Latest snapshots retain stale observations with `stale`, `stale_since` (observation plus grace)
+and `listing_hidden`. Listings hide delisted instruments and observations older than seven days,
+with a count in the note; detail pages retain them. Stale rows are dimmed with a time chip.
+Only fresh observations feed totals, rankings and heat maps.
+Reference funding joins the newest funding row at/before now, live or settled, normalized
+by its interval, with `funding_observed_at` and `funding_source`. Funding older than its
+native interval (minimum two-hour grace) is excluded from heat and funding movers.
+Coinalyze rows have no funding; Crypto shows their OI only in a separate aggregate column. Buckets are
 crypto majors (BTC/ETH/SOL/HYPE), crypto alts, index, equity (single stocks and
 classified ETFs), commodity, fx, pre_ipo and unclassified. Coinalyze aggregate OI
 is excluded from leverage totals and venue history to avoid counting native venues
@@ -49,6 +59,7 @@ weekday hours and DST-aware wall times. The fallback is named in every row and
 returns unavailable outside those years. Cash rows from an unfinished cash day
 are excluded. Missing cash produces null comparison values and “no cash reference”.
 
+Health skips non-object stage entries and non-object stage maps (including import-v1 `{"errors": []}`); absent or non-string status is unknown. The runs.rows payload is not interpreted.
 Health reads runs in time order and quality events through now. Failed/degraded
 stages or error events increment the streak once per run; a good stage resets it
 and records its run observation time. Warning-only misses do not degrade a good
@@ -70,6 +81,7 @@ All are parquet; common `as_of, source` columns are additional to those below.
 | lab_regime_buckets | Same bucket table and limitations as regime_returns; v1 `dashboard/pages/6_Research.py` has this one data builder, reused without Streamlit | Lab |
 | liquidations_daily | `symbol, day, long_usd, short_usd` from daily_liquidations; hourly sums with at least 20 observations take precedence, otherwise the named daily-row fallback | Liquidations, Crypto |
 | flush_events | `symbol, ts, side, usd, ratio, z`; flush_events over hourly-only flush_panel, last 48h | Liquidations, Home |
+| flush_after_effects | `sample` (base/long/short), `n, hit_rate, mean_return, threshold, forward_hours, start, end`; unchanged v1 flush.falsifier over the full available hourly panel, exact t+24h Binance close joins. Missing endpoints excluded; base requires both z-score baselines. Hit rate and mean return are fractions. Preliminary descriptive results; clustered events are not independent | Liquidations |
 | top_flush_now | `symbol, ts, usd, ratio, z, oi_usd, oi_src, window` (long/short); ten per side, latest observations no older than six hours | Liquidations, Home |
 | oi_history_hourly | `hour, bucket, venue, source, oi_usd`; latest instrument observation per hour, then sum by bucket/venue/source, last 90 days; overlapping Coinalyze aggregate excluded | Leverage |
 | funding_history_hourly | `instrument_id, hour, observed_at, rate, interval_h, funding_per_hour, premium, kind, source`; latest native observation per hour, 30 days, no interpolation | Crypto, Tradfi, Market |
@@ -117,3 +129,20 @@ options_metrics: 202,176 rows / 5,359,330 bytes. Frozen data has only a few hour
 of HIP-3 observations, so this is not a full two-day live-size projection. The
 $1M cutoff limits the high-frequency series; every active market remains in
 latest_snapshots and history. The manifest exposes exact sizes on every publish.
+
+## Open items
+
+Binance spot / perp basis: **not collected**. v1 never collected Binance spot,
+and v2 has no spot source. Mark / oracle premium is separate context, not an
+observed Binance spot basis.
+
+`liquidations_hourly` is an intraday artifact: `ts, source, long_usd, short_usd,
+observed_markets, as_of`, hourly-only observed sums in the same 24h window as
+`liquidations_24h`. Home uses this compact chart and the top ten coin totals.
+Home caps funding at 30 markets by OI, movers at five per list and off-hours at ten
+by absolute move. All tables cap at 200 rows with counts; chart tables collapse.
+Daily liquidation charts sum observed coins by source/day, retain the latest 200
+observations, and label varying coverage. No missing observations are zero-filled.
+Trust chips group eight providers by worst current status; job-prefixed backfill
+stages are excluded from provider groups; a collapsed Jobs section shows the latest run per backfill job. Provider mapping uses explicit stage prefixes. Shared web formatting uses USD
+suffixes, signed percentages, funding bp/hour and UTC dates, with missing tooltips.

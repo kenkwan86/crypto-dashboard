@@ -57,7 +57,7 @@ def generation(n=0):
 def test_pages(populated):
     gid = generation() if populated else None
     with client_for(create_app()) as client:
-        for route in [p for _, pages in NAV_GROUPS for _, p in pages] + ['/m/hl:BTC', '/wallet/abc']:
+        for route in [p for _, pages in NAV_GROUPS for _, p in pages] + ['/wallet/abc']:
             response = client.get(route)
             assert response.status_code == 200
             assert 'Source freshness' in response.text
@@ -69,7 +69,7 @@ def test_pages(populated):
         if populated:
             assert 'hl:UNKNOWN' in health and 'failed' in health
             assert '&lt;script&gt;failed&lt;/script&gt;' in health
-            assert 'Run timings: Not available' in health
+            assert 'Run timings: <span title="not available:' in health
         assert 'Arrives in phase 4' in client.get('/wallets').text
         assert 'Arrives in phase 5' in client.get('/setups').text
     assert not data_paths().db_path.exists()
@@ -171,7 +171,9 @@ def test_tile_contract():
     from jinja2 import Environment, FileSystemLoader
 
     env = Environment(loader=FileSystemLoader(Path('src/cdash/web/templates')), autoescape=True)
+    from cdash.web.formatting import FILTERS
+    env.filters.update(FILTERS)
     tile = env.get_template('_macros.html').module.tile
     text = tile('OI', 10, {'1h': 0}, 'hl', NOW.isoformat(), 'partial')
-    assert all(value in text for value in ['1h: 0', '24h: Not available', '7d: Not available',
+    assert all(value in text for value in ['1h: 0', 'title="not available: no published observation"', '—',
                                           'hl', NOW.isoformat(), 'partial'])

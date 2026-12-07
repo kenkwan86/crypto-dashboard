@@ -289,3 +289,21 @@ Checks: 292 offline tests pass (21 new cases); ruff and scoped whitespace checks
 Frozen v1 import/publish in /tmp: history 29.11 s, tick 0.28 s, all eleven history files linked; intraday sizes 593–127,672 bytes, documented in ARTIFACTS.md.
 Choices: $1M OI cutoff for 48h charts; omit overlapping Coinalyze aggregates from venue totals; reuse the one bucket table actually present in v1 Research.
 No new dependencies, network, production writes, service changes or commits; no soak started. Changes ready for reviewer checks and commit.
+
+### 2026-12-07 — step 3c: market pages
+Built all eight serving-only market pages, sortable tables, Plotly histories/cash overlays, provenance, baseline chips and phase placeholders.
+Checks: 301 offline tests pass (9 new cases); 28 web tests pass without hangs; ruff and scoped whitespace checks clean.
+Tests cover generated/empty routes, unknown-market 404, manifest notes, read-only briefs, basis units, oracle context and DuckDB-free page builders.
+Artifact-limited deviations: rolling 24h liquidation totals, flush falsifier after-effects and Binance spot basis remain explicitly unavailable; daily totals and threshold flush events are labelled alternatives.
+No new dependencies, secrets reads, network, production writes, service changes or soak started; scratch directories removed.
+Changes uncommitted. Next: reviewer checks and commit, then operational web soak.
+Review fixes 3a/3c: tolerate import-run JSON shapes; log write tracebacks per job; publish/display hourly-only rolling 24h liquidation sums with coverage and unchanged v1 flush falsifier; spot basis documented not collected. Added 10 regression cases; full suite 311 passed (600s timeout), final affected checks 63 passed, ruff clean; no deviations or dependencies; scratch directories removed, changes uncommitted.
+Review fixes 3c usability/correctness: excluded stale/retired markets, split HL/reference OI, grouped provider trust chips with backfill details on Health, shared formatting, bounded Home panels/charts and 200-row tables; 9 new regression cases include 700-market Home <400 KB and liquidations <1 MB; full offline suite 320 passed (timeout 600), ruff clean; no plan deviations or dependencies; scratch directories removed, changes uncommitted.
+Review fixes 3c round 2: explicit provider prefixes and collapsed latest backfill Jobs; retained dimmed stale market observations with seven-day listing cutoff; joined latest reference funding with native intervals/time/source and separated Coinalyze aggregate OI. Added 4 regression tests; full offline suite 324 passed (timeout 600), ruff clean; no plan deviations or dependencies; scratch directories removed, changes uncommitted.
+Reviewer 3c: pages rendered against a full generation built from a copy of the live database
+(`/home/kk/data/crypto-dashboard/parity/scratch-web`, fresh tick): all routes 200; Home 75 KB,
+/crypto 700 KB, /tradfi 340 KB, /liquidations 164 KB, /health 16 KB; unknown market 404.
+Review rounds fixed: a crash building health from import runs, stale v1 instruments summed
+into current OI, per-coin stages flooding the trust strip, a substring bug mapping the HIP-3
+`cash` venue to "HUD closes", missing reference-venue funding, number formatting. Not
+collected: Binance spot (spot-vs-perp context panel shows "not collected").

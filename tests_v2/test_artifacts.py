@@ -161,8 +161,8 @@ def test_real_built_generation_pages_and_health():
         for route in [p for _, pages in NAV_GROUPS for _, p in pages] + ['/m/hl:BTC']:
             assert client.get(route).status_code == 200
         health = client.get('/health').text
-        assert (NOW-pd.Timedelta(hours=3)).isoformat() in health
-        assert 'Last good: 2026-12-07T13:00:00+00:00' in health
+        assert '13:00 UTC' in health
+        assert 'Hyperliquid · failed' in health
 
 
 def test_funding_history_and_liquidation_overlap():
@@ -213,3 +213,189 @@ def test_fallback_calendar_outside_supported_years(monkeypatch):
     opened, closed, note = cash_session(pd.Timestamp('2028-01-03T15:00Z'))
     assert opened is None and closed is None
     assert 'unavailable' in note
+
+
+@pytest.mark.parametrize('stages', [{'errors': []}, [], None, 4, 'legacy',
+                                    {'source': {}, 'bad': False},
+                                    {'source': {'status': [], 'rows': []}}])
+def test_import_run_health_accepts_any_json_shape(stages):
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        market.upsert(conn, 'runs', pd.DataFrame([dict(
+            run_id='import-v1', job='import-v1', started_at=NOW,
+            stages=json.dumps(stages), rows=json.dumps(['legacy']))]), ['run_id'])
+        publish(paths, conn, NOW, 'collect', {}, history=True)
+    states = open_current(paths).json('health')['per_source_status']
+    assert 'errors' not in states and 'bad' not in states
+    if 'source' in states:
+        assert states['source']['status'] == 'unknown'
+        assert states['source']['last_good_at'] is None
+
+
+def test_rolling_liquidations_complete_hours_and_partial_coverage():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        market.upsert(conn, 'instruments', pd.DataFrame([
+            dict(instrument_id=f'coinalyze:{coin}', base=coin) for coin in ['BTC', 'ETH']
+        ]), ['instrument_id'])
+        rows = [dict(instrument_id='coinalyze:BTC', ts=NOW-pd.Timedelta(hours=h),
+                     interval='1h', long_usd=1, short_usd=2, source='coinalyze')
+                for h in range(-1, 26)]
+        rows += [dict(instrument_id='coinalyze:BTC', ts=NOW-pd.Timedelta(hours=24),
+                      interval='1d', long_usd=999, short_usd=999, source='coinalyze'),
+                 dict(instrument_id='coinalyze:ETH', ts=NOW-pd.Timedelta(hours=2),
+                      interval='1h', long_usd=4, short_usd=None, source='coinalyze')]
+        market.upsert(conn, 'liquidations', pd.DataFrame(rows), ['instrument_id', 'ts', 'interval'])
+        publish(paths, conn, NOW+pd.Timedelta(minutes=15), 'tick', {})
+    snap = open_current(paths)
+    data = snap.table('liquidations_24h').set_index('symbol')
+    assert data.loc['BTC', ['long_usd', 'short_usd', 'total_usd']].tolist() == [24, 48, 72]
+    assert data.loc['BTC', 'coverage'] == 'complete'
+    assert data.loc['BTC', 'window_end'] == NOW
+    assert data.loc['ETH', 'observed_hours'] == 1
+    assert data.loc['ETH', 'coverage'].startswith('partial')
+    assert pd.isna(data.loc['ETH', 'total_usd'])
+    from cdash.web.pages import build_page
+    for route in ['/', '/crypto']:
+        sections, _ = build_page(snap, route, paths, now=NOW)
+        table = next(s for s in sections if 'rolling 24h' in s['title'].lower())
+        assert len(table['rows']) == 2
+        assert 'coinalyze' in table['provenance']
+
+
+def test_flush_after_effects_publishes_unchanged_falsifier(monkeypatch):
+    from cdash.analytics import flush
+    from cdash.web.pages import build_page
+
+    panel = pd.DataFrame(dict(symbol=['BTC']*3,
+        ts=[NOW-pd.Timedelta(hours=h) for h in (50, 49, 48)],
+        long_z=[4., 0., 4.], short_z=[0., 4., 0.],
+        long_flush=[True, False, True], short_flush=[False, True, False],
+        long_usd=[1.]*3, short_usd=[2.]*3, long_ratio=[.1]*3, short_ratio=[.2]*3,
+        oi_usd=[10.]*3, oi_src=['binance']*3))
+    # Third endpoint is missing; exact joins must exclude it, not shift rows.
+    closes = pd.DataFrame(dict(symbol=['BTC']*5,
+        ts=[NOW-pd.Timedelta(hours=h) for h in (50, 49, 48, 26, 25)],
+        close=[100., 100., 100., 110., 90.]))
+    monkeypatch.setattr(flush, 'flush_panel', lambda: panel)
+    monkeypatch.setattr(flush, 'load_hourly_closes', lambda since: closes)
+    expected = flush.falsifier(panel)
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        publish(paths, conn, NOW, 'collect', {}, history=True)
+    snap = open_current(paths)
+    data = snap.table('flush_after_effects').set_index('sample')
+    for sample in ('base', 'long', 'short'):
+        for field, value in expected[sample].items():
+            assert data.loc[sample, field] == value
+    assert data.loc['base', 'n'] == 2
+    sections, _ = build_page(snap, '/liquidations', paths, now=NOW)
+    table = next(s for s in sections if s['title'].startswith('Flush after-effects'))
+    assert len(table['rows']) == 3
+    assert 'Binance' in table['provenance']
+
+
+def test_current_freshness_boundaries_retired_and_separate_venues():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'freshness') as conn:
+        market.run_migrations(conn)
+        rows, instruments = [], []
+        for name, venue, source, minutes, retired in [
+            ('hl:fresh', 'hl', 'hyperliquid:metaAndAssetCtxs', 15, False),
+            ('hl:stale', 'hl', 'hyperliquid:metaAndAssetCtxs', 16, False),
+            ('hl:retired', 'hl', 'hyperliquid:metaAndAssetCtxs', 0, True),
+            ('binance:fresh', 'binance', 'binance', 120, False),
+            ('bybit:fresh', 'bybit', 'bybit', 0, False),
+            ('binance:old', 'binance', 'v1:open_interest', 121, False),
+            ('coinalyze:BTC', 'coinalyze', 'coinalyze', 0, False),
+        ]:
+            instruments.append(dict(instrument_id=name, venue=venue, asset_class='crypto', base='BTC',
+                                    delisted_at=NOW if retired else None))
+            for ts, oi in [(NOW-pd.Timedelta(minutes=minutes), 2e6), (NOW-pd.Timedelta(days=1), 1e6)]:
+                rows.append(dict(instrument_id=name, ts=ts, source=source, oi_usd=oi,
+                                 funding_rate=.001, funding_interval_h=1))
+        market.upsert(conn, 'instruments', pd.DataFrame(instruments), ['instrument_id'])
+        market.upsert(conn, 'market_snapshots', pd.DataFrame(rows), ['instrument_id', 'ts'])
+        artifacts, notes = build(conn, paths, NOW, 'test', {})
+    latest = artifacts['latest_snapshots'].content
+    assert set(latest.loc[~latest.stale].instrument_id) == {'hl:fresh', 'binance:fresh', 'bybit:fresh', 'coinalyze:BTC'}
+    assert set(latest.loc[latest.stale].instrument_id) == {'hl:stale', 'hl:retired', 'binance:old'}
+    assert latest.set_index('instrument_id').loc['hl:retired', 'listing_hidden']
+    leverage = artifacts['leverage_map'].content.iloc[0]
+    assert leverage.hl_oi_usd == 2e6
+    assert leverage.reference_oi_usd == 4e6
+    assert leverage.hl_oi_change_24h == 1
+    assert leverage.reference_oi_change_24h == 1
+    assert 'oi_usd' not in leverage.index
+    assert set(artifacts['movers'].content.instrument_id) <= set(latest.instrument_id)
+    for name in ['leverage_map', 'movers']:
+        assert 'Stale or retired: 3' in notes[name + '.freshness']
+        assert str(NOW-pd.Timedelta(minutes=121)) in notes[name + '.freshness']
+
+
+def test_backfill_stages_do_not_replace_live_health():
+    from cdash.web.health import summaries
+
+    paths = data_paths()
+    with market.write_session(paths, 'health') as conn:
+        market.run_migrations(conn)
+        seed(conn)
+        market.upsert(conn, 'runs', pd.DataFrame([dict(run_id='backfill', job='backfill-hl-funding-batch',
+            started_at=NOW, stages=json.dumps({'hl:BTC': {'status': 'failed'}}))]), ['run_id'])
+        artifacts, _ = build(conn, paths, NOW, 'health', {})
+    states = artifacts['health'].content['per_source_status']
+    assert 'backfill-hl-funding-batch:hl:BTC' in states
+    assert 'hl:BTC' not in states
+    chips, groups = summaries(list(states.values()), NOW)
+    assert chips[0]['last_good_at'] == NOW-pd.Timedelta(hours=3)
+    assert not any('backfill' in s['source'] for group in groups.values() for s in group)
+
+
+def test_reference_funding_latest_native_interval():
+    paths = data_paths()
+    with market.write_session(paths, 'funding-display') as conn:
+        market.run_migrations(conn)
+        for venue in ['binance', 'bybit', 'coinalyze']:
+            iid = venue + ':BTC'
+            market.upsert(conn, 'instruments', pd.DataFrame([dict(instrument_id=iid, venue=venue, base='BTC', asset_class='crypto')]), ['instrument_id'])
+            market.upsert(conn, 'market_snapshots', pd.DataFrame([dict(instrument_id=iid, ts=NOW, source=venue, oi_usd=1e6)]), ['instrument_id', 'ts'])
+            market.upsert(conn, 'funding', pd.DataFrame([
+                dict(instrument_id=iid, ts=NOW-pd.Timedelta(hours=h), rate=rate, interval_h=4 if venue == 'bybit' else 8,
+                     kind=('live' if kind == 'settled' else 'settled') if venue == 'bybit' else kind, source=venue)
+                for h, rate, kind in [(2, .008, 'live'), (1, .016, 'settled'), (-1, .08, 'live')]]), ['instrument_id', 'ts'])
+        artifacts, _ = build(conn, paths, NOW, 'test', {})
+    rows = artifacts['latest_snapshots'].content.set_index('instrument_id')
+    for venue in ['binance', 'bybit']:
+        row = rows.loc[venue + ':BTC']
+        expected = .004 if venue == 'bybit' else .002
+        assert row.funding_per_hour == expected
+        assert row.funding_annualised == expected * 8760
+        assert row.funding_observed_at == NOW-pd.Timedelta(hours=1)
+        assert row.funding_source == venue
+    assert pd.isna(rows.loc['coinalyze:BTC', 'funding_per_hour'])
+
+
+def test_listing_retirement_boundary_preserves_detail():
+    paths = data_paths()
+    with market.write_session(paths, 'retirement') as conn:
+        market.run_migrations(conn)
+        for name, age in [('boundary', pd.Timedelta(days=7)), ('old', pd.Timedelta(days=7, seconds=1))]:
+            iid = 'hl:' + name
+            market.upsert(conn, 'instruments', pd.DataFrame([dict(instrument_id=iid, venue='hl', base=name, asset_class='crypto')]), ['instrument_id'])
+            market.upsert(conn, 'market_snapshots', pd.DataFrame([dict(instrument_id=iid, ts=NOW-age,
+                source='hyperliquid:metaAndAssetCtxs', oi_usd=1e6)]), ['instrument_id', 'ts'])
+        artifacts, notes = build(conn, paths, NOW, 'test', {})
+    rows = artifacts['latest_snapshots'].content.set_index('instrument_id')
+    assert not rows.loc['hl:boundary', 'listing_hidden']
+    assert rows.loc['hl:old', 'listing_hidden']
+    assert rows.stale.all()
+    assert '1 delisted or inactive over 7 days' in notes['latest_snapshots.freshness']
+    assert artifacts['leverage_map'].content.empty
+    assert artifacts['movers'].content.empty

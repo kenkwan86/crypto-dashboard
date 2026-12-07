@@ -1,0 +1,26 @@
+{% for section in sections %}
+<section class="panel market-section">
+<h2>{{ section.title }}</h2>
+{% if section.note %}<p class="note panel-note">{{ section.note }}</p>{% endif %}
+{% for note in section.component_notes|default([]) %}<p class="note">{{ note }}</p>{% endfor %}
+{% if section.chart %}<div class="pchart" data-fig='{{ section.chart|tojson }}' aria-label="{{ section.title }} chart"></div>{% endif %}
+{% if section.tiles %}<div class="leverage-tiles">{% for tile in section.tiles %}
+<article class="kpi"><h3>{{ tile.bucket }}</h3>
+{% for key, label in [('hl', 'Hyperliquid'), ('reference', 'Binance + Bybit')] %}
+<p>{{ label }} OI <strong>{{ tile.get(key ~ '_oi_usd')|usd }}</strong></p>
+<p>{% for period in ['1h', '24h', '7d'] %}{{ period }}: {{ tile.get(key ~ '_oi_change_' ~ period)|percent }} {% endfor %}</p>
+{% endfor %}<p class="stamp">{{ tile.source }} · {{ tile.observed_at|timestamp(now) }} · Current observations; changes require a complete matched cohort.</p></article>{% endfor %}</div>{% endif %}
+{% if section.market_links %}<p>Top 30 by OI · <a href="/crypto">All crypto markets</a> · <a href="/tradfi">All equity and macro markets</a></p>{% endif %}
+{% if section.columns %}
+{% if section.collapsed %}<details><summary>Published observations</summary>{% endif %}
+<div class="tablewrap"><table class="market-table" data-sortable>
+<thead><tr>{% for column in section.columns %}<th scope="col" aria-sort="none"><button type="button">{{ column }}</button></th>{% endfor %}</tr></thead>
+<tbody>{% for row in section.rows %}<tr class="{{ 'stale-observation' if row and row[0].stale else '' }}">{% for cell in row %}<td class="{{ 'numeric' if cell.numeric else '' }}" data-sort="{{ cell.sort }}">{% if cell.href %}<a href="{{ cell.href }}">{{ cell.value|format_cell(cell.key, now) }}</a>{% if cell.stale_chip %} <span class="trust-chip">{{ cell.stale_chip }}</span>{% endif %}{% elif cell.baseline %}<span class="trust-chip">baseline · {{ cell.value|format_cell(cell.key, now) }}</span>{% else %}{{ cell.value|format_cell(cell.key, now) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+<p class="stamp">showing {{ section.shown }} of {{ section.total }}</p>
+{% if section.collapsed %}</details>{% endif %}
+{% endif %}{% if not section.rows and section.empty %}<p class="empty">{{ section.empty }}</p>{% endif %}
+{% if section.provenance %}<p class="stamp">Source and time · {{ section.provenance }}. Computation cutoff is not a freshness claim.</p>{% endif %}
+</section>
+{% endfor %}
+<script src="/static/tables.js" defer></script>

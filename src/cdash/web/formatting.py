@@ -1,0 +1,69 @@
+"""Shared plain-English cell and Jinja formats. All date labels take an explicit now."""
+import math
+from decimal import Decimal
+from numbers import Real
+
+import pandas as pd
+from markupsafe import Markup, escape
+
+
+def missing(reason='no published observation'):
+    return Markup('<span title="not available: {}">—</span>').format(escape(reason))
+
+
+def unavailable(value):
+    return value is None or pd.isna(value) or isinstance(value, Real) and not math.isfinite(value)
+
+
+def number(value):
+    if unavailable(value):
+        return missing()
+    if isinstance(value, Real) and not isinstance(value, bool):
+        return format(Decimal(str(value)), ',f').rstrip('0').rstrip('.') if value % 1 else f'{value:,.0f}'
+    return str(value)
+
+
+def usd(value):
+    if unavailable(value):
+        return missing()
+    for scale, suffix in [(1e12, 'T'), (1e9, 'B'), (1e6, 'M'), (1e3, 'k')]:
+        if abs(value) >= scale:
+            decimals = 0 if abs(value) / scale >= 100 else 1
+            return f'${value / scale:,.{decimals}f}{suffix}'
+    return '$' + number(value) if 0 < abs(value) < .01 else f'${value:,.2f}'
+
+
+def percent(value):
+    return missing() if unavailable(value) else f'{value * 100:+.2f}%'
+
+
+def funding_bp(value):
+    return missing() if unavailable(value) else f'{value * 10000:+.2f} bp'
+
+
+def timestamp(value, now):
+    if unavailable(value):
+        return missing('observation time unknown')
+    ts = pd.Timestamp(value)
+    ts = ts.tz_localize('UTC') if ts.tzinfo is None else ts.tz_convert('UTC')
+    return ts.strftime('%H:%M UTC' if ts.date() == pd.Timestamp(now).date() else '%d %b %H:%M UTC')
+
+
+def cell(value, key, now):
+    if unavailable(value):
+        return missing()
+    if key in {'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of', 'context_ts',
+               'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end'}:
+        return timestamp(value, now)
+    if key == 'funding_per_hour' or key.startswith('funding_change_'):
+        return funding_bp(value)
+    if key.endswith('_usd') or key in {'usd', 'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low'} or key.startswith('oi_delta_'):
+        return usd(value)
+    if 'oi_change_' in key or key in {'funding_annualised', 'mark_oracle_premium', 'premium',
+        'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium'}:
+        return percent(value)
+    return number(value)
+
+
+FILTERS = dict(usd=usd, percent=percent, funding_bp=funding_bp, timestamp=timestamp,
+               number=number, missing=missing, format_cell=cell)

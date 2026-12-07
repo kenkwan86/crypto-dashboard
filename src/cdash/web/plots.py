@@ -22,7 +22,7 @@ def time_series(series, *, title, unit, source, as_of):
     return {'data': data, 'layout': {
         'title': {'text': title}, 'paper_bgcolor': GROUND, 'plot_bgcolor': GROUND,
         'font': {'color': AXIS}, 'xaxis': {'type': 'date', 'gridcolor': GRID},
-        'yaxis': {'title': {'text': unit}, 'gridcolor': GRID},
+        'yaxis': {'title': {'text': unit}, 'gridcolor': GRID, 'tickformat': ',.2f'},
         'meta': {'source': source, 'as_of': as_of},
         'annotations': [{'text': f'Source: {source} · As of {as_of}', 'xref': 'paper',
                          'yref': 'paper', 'x': 0, 'y': 1.12, 'showarrow': False}],

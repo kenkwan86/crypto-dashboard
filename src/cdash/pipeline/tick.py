@@ -11,6 +11,7 @@ from cdash.config import load_instruments
 from cdash.ingest.markets import ingest_funding, ingest_markets
 from cdash.ops.budget import Budget
 from cdash.ops.locks import LockBusy, run_lock
+from cdash.pipeline.diagnostics import log_exception
 from cdash.serving.artifacts import HISTORY, build
 from cdash.serving.publish import Artifact
 from cdash.serving.publish import publish as publish_generation
@@ -112,7 +113,7 @@ def _tick(paths, now, client, config):
                                      'funding': funding_count, 'quality_events': len(events)}),
                 )]), ['run_id'])
                 generation_id = publish(paths, conn, now, run_id, stages)
-                stages['publish'] = {'status': 'ok', 'rows': 6, 'generation_id': generation_id}
+                stages['publish'] = {'status': 'ok', 'rows': 7, 'generation_id': generation_id}
                 conn.execute('UPDATE runs SET stages = ? WHERE run_id = ?',
                              [json.dumps(stages), run_id])
                 conn.execute('COMMIT')
@@ -124,5 +125,10 @@ def _tick(paths, now, client, config):
                            stage='write', message='Database lock busy after 60 seconds'))
         stages['ingest'] = {'status': 'busy', 'rows': 0}
         status, code = 'busy', 75
+    except Exception as error:
+        log_exception(paths, 'tick')
+        events.append(dict(run_id=run_id, source='write', ts=now, severity='error',
+                           stage='write', message=f'Job failed ({type(error).__name__})'))
+        status, code = 'failed', 1
     _status(paths, run_id, now, events, stages, status)
     return code

@@ -1,23 +1,36 @@
 <section class="panel">
-<header><h2>Sources</h2><span class="meta">Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }}</span></header>
-<div class="tablewrap"><table>
-<thead><tr><th>Source</th><th>Status</th><th>Last good time</th><th>Failing streak</th><th>Coverage</th></tr></thead>
-<tbody>{% for source in sources %}<tr><td>{{ source.source }}</td><td>{{ source.get('status', 'Not available') }}</td><td>{{ source.get('last_good_at') or 'Not available' }}</td><td>{{ source.get('failing_streak', 'Not available') }}</td><td>{{ source.get('coverage', 'Not available') }}{% if source.get('rows') is not none %} · {{ source.rows }} rows reported{% endif %}</td></tr>{% else %}<tr><td colspan="5">Source status not available.</td></tr>{% endfor %}</tbody>
-</table></div>
+<header><h2>Sources</h2><span class="meta">Source: health artifact · As of {{ (health.get('as_of') or snapshot.as_of)|timestamp(now) }}</span></header>
+{% if not health.get('per_source_status') %}<p>Source status not available.</p>{% endif %}
+{% for provider, details in source_groups.items() %}
+<details><summary>{{ provider }} · {{ details|length }} stages</summary>
+<div class="tablewrap"><table><thead><tr><th>Stage</th><th>Status</th><th>Last good</th><th>Failing streak</th><th>Coverage</th></tr></thead>
+<tbody>{% for source in details[:200] %}<tr><td>{{ source.source }}</td><td>{{ source.get('status')|number }}</td><td>{{ source.get('last_good_at')|timestamp(now) }}</td><td class="numeric">{{ source.get('failing_streak')|number }}</td><td class="numeric">{{ source.get('coverage')|number }}</td></tr>{% endfor %}</tbody></table></div>
+<p>showing {{ [details|length, 200]|min }} of {{ details|length }}</p>
+</details>{% endfor %}
 </section>
 <section class="panel">
 <header><h2>Unclassified instruments</h2></header>
-<p class="note">Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }} · Count: {{ health.get('unclassified_instrument_count', 'Not available') }}</p>
-<p class="note">List from latest_snapshots · As of {{ snapshot.as_of or 'Not available' }}; instruments without a snapshot may be absent.</p>
+<p class="note">Source: health artifact · As of {{ (health.get('as_of') or snapshot.as_of)|timestamp(now) }} · Count: {{ health.get('unclassified_instrument_count')|number }}</p>
+<p class="note">List from latest_snapshots · As of {{ snapshot.as_of|timestamp(now) }}; instruments without a snapshot may be absent.</p>
 {% if unclassified is none %}<p>List not available.</p>{% elif unclassified %}<ul>{% for instrument in unclassified %}<li>{{ instrument }}</li>{% endfor %}</ul>{% else %}<p>No unclassified instruments in latest_snapshots.</p>{% endif %}
 </section>
 <section class="panel">
 <header><h2>Run times</h2></header>
-<p>Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }}</p>
-<p>Run: {{ health.get('run_id', 'Not available') }}</p>
-<p>Run timings: {{ health.get('run_times', 'Not available') }}</p>
+<p>Source: health artifact · As of {{ (health.get('as_of') or snapshot.as_of)|timestamp(now) }}</p>
+<p>Run: {{ health.get('run_id')|number }}</p>
+{% if health.get('run_times') %}<details><summary>Recent run timings</summary>
+<div class="tablewrap"><table><thead><tr><th>Job</th><th>Start</th><th>Finish</th><th>Status</th></tr></thead><tbody>
+{% for run in health.run_times[:200] %}<tr><td>{{ run.job|number }}</td><td>{{ run.started_at|timestamp(now) }}</td><td>{{ run.get('finished_at')|timestamp(now) }}</td><td>{{ run.status|number }}</td></tr>{% endfor %}
+</tbody></table></div><p>showing {{ [health.run_times|length, 200]|min }} of {{ health.run_times|length }}</p></details>
+{% else %}<p>Run timings: {{ none|number }}</p>{% endif %}
 </section>
 <section class="panel">
 <header><h2>Quality events</h2></header>
-{% for event in health.get('quality_events', []) %}<p>{{ event.source }} · {{ event.ts }} · {{ event.severity }} · {{ event.stage }}: {{ event.message }}</p>{% else %}<p>No quality events supplied in this generation.</p>{% endfor %}
+{% for event in health.get('quality_events', []) %}<p>{{ event.source }} · {{ event.ts|timestamp(now) }} · {{ event.severity }} · {{ event.stage }}: {{ event.message }}</p>{% else %}<p>No quality events supplied in this generation.</p>{% endfor %}
 </section>
+
+<section class="panel"><details><summary>Jobs</summary>
+<p>Source: health artifact · As of {{ snapshot.as_of|timestamp(now) }}</p>
+<table><thead><tr><th>Job</th><th>Status</th><th>Started</th></tr></thead><tbody>
+{% for job in jobs %}<tr><td>{{ job.job }}</td><td>{{ job.status }}</td><td>{{ job.started_at|timestamp(now) }}</td></tr>{% endfor %}
+</tbody></table></details></section>

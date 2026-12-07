@@ -30,7 +30,7 @@ BUCKET = """CASE WHEN asset_class = 'crypto' THEN
     CASE WHEN base IN ('BTC','ETH','SOL','HYPE') THEN 'crypto majors' ELSE 'crypto alts' END
     ELSE coalesce(asset_class, 'unclassified') END"""
 HISTORY = ('crypto_cross_section', 'regime', 'regime_returns', 'liquidations_daily',
-           'flush_events', 'top_flush_now', 'oi_history_hourly', 'funding_history_hourly',
+           'flush_events', 'flush_after_effects', 'top_flush_now', 'oi_history_hourly', 'funding_history_hourly',
            'options_metrics', 'lab_regime_buckets', 'market_detail_series')
 
 COLUMNS = {
@@ -39,6 +39,7 @@ COLUMNS = {
     'regime_returns': ['bucket', 'n_days', 'avg_coins', 'limitations'],
     'lab_regime_buckets': ['bucket', 'n_days', 'avg_coins', 'limitations'],
     'liquidations_daily': ['symbol', 'day', 'long_usd', 'short_usd'],
+    'flush_after_effects': ['sample', 'n', 'hit_rate', 'mean_return', 'threshold', 'forward_hours', 'start', 'end'],
     'flush_events': ['symbol', 'ts', 'side', 'usd', 'ratio', 'z'],
     'top_flush_now': ['symbol', 'ts', 'window', 'usd', 'ratio', 'z', 'oi_usd', 'oi_src'],
     'options_metrics': ['component', 'currency', 'ts', 'expiry', 'atm_iv', 'rr25'],
@@ -116,27 +117,34 @@ def _health(conn, paths, now, run_id, stages, latest):
     states = {}
     records = []
     for row in runs.itertuples():
-        records.append((row.run_id, row.started_at, json.loads(row.stages or '{}')))
+        records.append((row.run_id, row.started_at, json.loads(row.stages or '{}'), row.job if isinstance(row.job, str) else ''))
     if run_id not in set(runs.run_id):
-        records.append((run_id, now, stages))
-    for rid, ts, stage_map in records:
+        records.append((run_id, now, stages, ''))
+    for rid, ts, stage_map, job in records:
+        if not isinstance(stage_map, dict):
+            stage_map = {}
+        stage_map = {key: value for key, value in stage_map.items() if isinstance(value, dict)}
         failures = events[events.run_id.eq(rid)]
         for source in set(stage_map) | set(failures.source):
             if source in {'ingest', 'publish'}:
                 continue
-            state = states.setdefault(source, dict(last_good_at=None, failing_streak=0))
+            key = f'{job}:{source}' if 'backfill' in job else source
+            state = states.setdefault(key, dict(last_good_at=None, failing_streak=0))
             entry = stage_map.get(source, {})
             problems = failures[failures.source.eq(source) | failures.source.str.startswith(source + ':')]
-            failed = entry.get('status') in {'failed', 'degraded', 'busy'} or problems.severity.eq('error').any()
-            status = 'failed' if failed else 'warning' if len(problems) else entry.get('status', 'warning')
+            reported = entry.get('status')
+            reported = reported if isinstance(reported, str) else 'unknown'
+            failed = reported in {'failed', 'degraded', 'busy'} or problems.severity.eq('error').any()
+            status = 'failed' if failed else 'warning' if len(problems) else reported
             if failed:
                 state['failing_streak'] += 1
             elif entry.get('status') == 'ok':
                 state['last_good_at'] = ts.isoformat()
                 state['failing_streak'] = 0
-            state.update(status=status, rows=entry.get('rows'), as_of=ts.isoformat(), source=source)
+            state.update(status=status, rows=entry.get('rows'), as_of=ts.isoformat(), source=key, job=job)
     # Events without a run record still remain visible.
-    for source, group in events.groupby('source'):
+    backfill_runs = set(runs.loc[runs.job.fillna('').str.contains('backfill'), 'run_id'])
+    for source, group in events.loc[~events.run_id.isin(backfill_runs)].groupby('source'):
         if source not in states:
             states[source] = dict(source=source, status='failed', last_good_at=None,
                                   failing_streak=int(group.run_id.nunique()), as_of=group.ts.max().isoformat())
@@ -146,6 +154,9 @@ def _health(conn, paths, now, run_id, stages, latest):
     disk = shutil.disk_usage(paths.root)
     return dict(run_id=run_id, as_of=now.isoformat(), source='runs / quality_events / market_snapshots / filesystem',
                 per_source_status=states,
+                jobs=json.loads(runs.loc[runs.job.fillna('').str.startswith('backfill-')]
+                    .drop_duplicates('job', keep='last')[['job', 'started_at', 'finished_at', 'status']]
+                    .to_json(orient='records', date_format='iso')),
                 quality_events=json.loads(events[events.run_id.eq(run_id)].to_json(orient='records', date_format='iso')),
                 coverage=coverage,
                 run_times=json.loads(runs[['job', 'started_at', 'finished_at', 'status']].tail(20).to_json(orient='records', date_format='iso')),
@@ -174,10 +185,39 @@ def build(conn, paths, now, run_id, stages, *, history=False):
         SELECT s.*, i.* EXCLUDE (instrument_id), {BUCKET} AS bucket
         FROM market_snapshots s LEFT JOIN instruments i USING (instrument_id)
         WHERE ts <= ? AND (first_seen_at IS NULL OR first_seen_at <= ?)
-        AND (delisted_at IS NULL OR delisted_at > ?)
         QUALIFY row_number() OVER (PARTITION BY instrument_id ORDER BY ts DESC)=1
         ORDER BY instrument_id
-    """, [now, now, now]).df()
+    """, [now, now]).df()
+    # Tick sources have a 15-minute grace; hourly sources have a two-hour grace.
+    tolerance = pd.to_timedelta(np.where(latest.source.eq('hyperliquid:metaAndAssetCtxs'), 15, 120), unit='m')
+    retired = latest.delisted_at.notna() & latest.delisted_at.le(now)
+    stale = retired | ((now - latest.ts) > tolerance)
+    excluded = latest.loc[stale]
+    stale_note = (f'Stale or retired: {len(excluded)} instruments excluded; oldest observation: '
+                  f'{excluded.ts.min() if len(excluded) else "none"}. Source: market_snapshots; as of {now}.')
+    for name in ('latest_snapshots', 'leverage_map', 'movers', 'offhours_board'):
+        notes[name + '.freshness'] = stale_note
+    latest['stale'] = stale
+    latest['stale_since'] = (latest.ts + tolerance).where(stale)
+    latest['listing_hidden'] = retired | ((now - latest.ts) > pd.Timedelta(days=7))
+    notes['latest_snapshots.freshness'] = (
+        f'{int(latest.listing_hidden.sum())} delisted or inactive over 7 days omitted from listings; '
+        f'{int((stale & ~latest.listing_hidden).sum())} stale observations retained. As of {now}.')
+    latest['funding_observed_at'] = latest.ts
+    latest['funding_source'] = latest.source
+    funding = conn.execute("""SELECT instrument_id, rate, interval_h, ts AS funding_ts,
+        source AS rate_source FROM funding WHERE ts <= ?
+        QUALIFY row_number() OVER (PARTITION BY instrument_id ORDER BY ts DESC)=1""", [now]).df()
+    latest = latest.merge(funding, on='instrument_id', how='left', validate='one_to_one')
+    reference = latest.venue.isin(['binance', 'bybit'])
+    for target, origin in [('funding_rate', 'rate'), ('funding_interval_h', 'interval_h'),
+                           ('funding_observed_at', 'funding_ts'), ('funding_source', 'rate_source')]:
+        latest.loc[reference, target] = latest.loc[reference, origin]
+    latest.loc[latest.instrument_id.str.startswith('coinalyze:'), 'funding_rate'] = np.nan
+    latest = latest.drop(columns=['rate', 'interval_h', 'funding_ts', 'rate_source'])
+    latest['funding_stale'] = latest.funding_observed_at.isna() | (
+        (now - latest.funding_observed_at) > pd.to_timedelta(
+            np.maximum(latest.funding_interval_h.fillna(0) * 60, 120), unit='m'))
     latest['funding_per_hour'] = latest.funding_rate / latest.funding_interval_h.where(latest.funding_interval_h > 0)
     latest['mark_oracle_premium'] = latest.mark_px / latest.oracle_px.where(latest.oracle_px > 0) - 1
     latest['funding_annualised'] = latest.funding_per_hour * 24 * 365
@@ -191,7 +231,16 @@ def build(conn, paths, now, run_id, stages, *, history=False):
         latest[f'oi_change_{label}'] = latest.oi_usd / aligned.oi_usd.where(aligned.oi_usd > 0) - 1
         latest[f'oi_delta_{label}'] = latest.oi_usd - aligned.oi_usd
         latest[f'funding_change_{label}'] = latest.funding_per_hour - aligned.funding
+        prior_rates = conn.execute('''SELECT instrument_id, source AS funding_source,
+            rate / nullif(interval_h, 0) AS prior_rate FROM funding WHERE ts <= ? AND ts > ?
+            QUALIFY row_number() OVER (PARTITION BY instrument_id, source ORDER BY ts DESC)=1''',
+            [now - pd.Timedelta(hours=hours), now - pd.Timedelta(hours=hours+1)]).df()
+        aligned_rates = latest[['instrument_id', 'funding_source']].merge(
+            prior_rates, how='left', on=['instrument_id', 'funding_source'])
+        latest.loc[reference, f'funding_change_{label}'] = (
+            latest.funding_per_hour - aligned_rates.prior_rate).loc[reference]
     add('latest_snapshots', latest)
+    latest = latest.loc[~latest.stale].reset_index(drop=True)
     series = conn.execute('''SELECT s.ts, s.instrument_id, s.mark_px, s.oracle_px, s.oi_usd,
         s.funding_rate, s.premium, s.source FROM market_snapshots s
         JOIN instruments i USING (instrument_id)
@@ -204,19 +253,28 @@ def build(conn, paths, now, run_id, stages, *, history=False):
     add('snapshots_48h', series)
     leverage = []
     for bucket, group in latest[latest.oi_usd.gt(0) & latest.venue.ne('coinalyze')].groupby('bucket'):
-        row = dict(bucket=bucket, oi_usd=group.oi_usd.sum(), markets=len(group),
+        row = dict(bucket=bucket, markets=len(group),
                    source=', '.join(sorted(group.source.dropna().unique())), observed_at=group.ts.min())
-        for label in ('24h', '7d'):
-            # A complete matched cohort is necessary for a bucket change.
-            delta = group[f'oi_delta_{label}']
-            row[f'oi_change_{label}'] = delta.sum() / (group.oi_usd.sum() - delta.sum()) if delta.notna().all() and group.oi_usd.sum() != delta.sum() else np.nan
+        for prefix, venues in [('hl', ['hl']), ('reference', ['binance', 'bybit'])]:
+            cohort = group[group.venue.isin(venues)]
+            level = cohort.oi_usd.sum(min_count=1)
+            row[f'{prefix}_oi_usd'] = level
+            for label in ('1h', '24h', '7d'):
+                delta = cohort[f'oi_delta_{label}']
+                row[f'{prefix}_oi_change_{label}'] = (
+                    delta.sum() / (level - delta.sum())
+                    if len(cohort) and delta.notna().all() and level != delta.sum() else np.nan)
         leverage.append(row)
-    add('leverage_map', pd.DataFrame(leverage, columns=['bucket', 'oi_usd', 'markets', 'source', 'observed_at', 'oi_change_24h', 'oi_change_7d']))
+    add('leverage_map', pd.DataFrame(leverage, columns=[
+        'bucket', 'hl_oi_usd', 'reference_oi_usd', 'markets', 'source', 'observed_at',
+        *[f'{venue}_oi_change_{period}' for venue in ('hl', 'reference') for period in ('1h', '24h', '7d')]]))
     movers = []
     for metric in ('oi', 'funding'):
         for period in ('1h', '24h'):
             column = f'{metric}_change_{period}'
             valid = latest.dropna(subset=[column])
+            if metric == 'funding':
+                valid = valid.loc[~valid.funding_stale & ~valid.instrument_id.str.startswith('coinalyze:')]
             for direction, selected in [('up', valid[valid[column] > 0].nlargest(10, column)),
                                         ('down', valid[valid[column] < 0].nsmallest(10, column))]:
                 movers.extend(dict(instrument_id=r.instrument_id, metric=metric, period=period,
@@ -236,6 +294,27 @@ def build(conn, paths, now, run_id, stages, *, history=False):
     offhours['move_since_cash_close'] = offhours.mark_px / offhours.cash_close.where(offhours.cash_close > 0) - 1
     offhours['note'] = np.where(offhours.cash_close.isna(), 'no cash reference', 'Perp mark versus latest available cash close')
     add('offhours_board', offhours)
+    end = now.floor('h')
+    rolling = conn.execute('''SELECT coalesce(i.base, i.legacy_symbol, l.instrument_id) AS symbol,
+        l.source, sum(l.long_usd) AS long_usd, sum(l.short_usd) AS short_usd,
+        count(DISTINCT l.ts) AS observed_hours, count(l.long_usd) AS long_hours,
+        count(l.short_usd) AS short_hours, max(l.ts) AS observed_at
+        FROM liquidations l LEFT JOIN instruments i USING (instrument_id)
+        WHERE l.interval='1h' AND l.ts >= ? AND l.ts < ?
+        GROUP BY symbol, l.source ORDER BY symbol, l.source''',
+        [end - pd.Timedelta(hours=24), end]).df()
+    rolling['total_usd'] = rolling.long_usd + rolling.short_usd
+    rolling['window_start'] = end - pd.Timedelta(hours=24)
+    rolling['window_end'] = end
+    rolling['coverage'] = np.where((rolling.observed_hours == 24) &
+                                   (rolling.long_hours == 24) & (rolling.short_hours == 24),
+                                   'complete', 'partial: observed sums only')
+    add('liquidations_24h', rolling, source='Coinalyze hourly liquidations')
+    hourly_liq = conn.execute("""SELECT ts, source, sum(long_usd) AS long_usd,
+        sum(short_usd) AS short_usd, count(DISTINCT instrument_id) AS observed_markets
+        FROM liquidations WHERE interval='1h' AND ts >= ? AND ts < ?
+        GROUP BY ts, source ORDER BY ts, source""", [end-pd.Timedelta(hours=24), end]).df()
+    add('liquidations_hourly', hourly_liq, source='Coinalyze hourly liquidations')
     artifacts['health'] = Artifact('intraday', _health(conn, paths, now, run_id, stages, latest))
     if history:
         _history(conn, now, add, notes)
@@ -259,6 +338,11 @@ def _history(conn, now, add, notes):
         save('liquidations_daily', liquidations.daily_liquidations(), 'Coinalyze: hourly sum with >=20 observations, otherwise daily fallback')
         panel = flush.flush_panel()
         save('flush_events', flush.flush_events(panel, now=now), 'Coinalyze / continuous OI source / Binance candles')
+        effects = flush.falsifier(panel)
+        rows = [dict(sample=sample, **effects[sample],
+                     **{key: effects.get(key) for key in ('threshold', 'forward_hours', 'start', 'end')})
+                for sample in ('base', 'long', 'short') if effects[sample] is not None]
+        save('flush_after_effects', pd.DataFrame(rows), 'Coinalyze / fixed OI source / Binance hourly closes; v1 flush.falsifier')
         tops = flush.top_flush_now(panel, now=now)
         top = pd.concat([value.assign(window=key) for key, value in tops.items()], ignore_index=True) if tops else pd.DataFrame()
         save('top_flush_now', top, 'Coinalyze / continuous OI source / Binance candles')

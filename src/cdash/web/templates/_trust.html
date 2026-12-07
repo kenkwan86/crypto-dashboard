@@ -1,5 +1,3 @@
 <div class="trust-strip" aria-label="Source freshness">
-{% for source in sources %}
-<span class="trust-chip">{{ source.source }} · {{ source.get('status', 'Not available') }} · Last good: {{ source.get('last_good_at') or 'Not available' }}</span>
-{% else %}<span class="muted">Source freshness not available.</span>{% endfor %}
+{% for source in sources %}<span class="trust-chip status-{{ source.status }}">{{ source.source }} · {{ source.status }} · {{ source.last_good_at|timestamp(now) }}</span>{% endfor %}
 </div>
