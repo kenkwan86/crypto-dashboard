@@ -316,3 +316,28 @@ than claiming zero; newly streamed rows have both side totals and trade bounds.
 
 The stream unit runs alongside v1 (one additional public websocket connection).
 Install/start and live soak remain reviewer operations; no service is started by tests.
+
+### Wallet marked PnL (step 4c follow-up)
+
+Scoring reconstructs each coin's signed position from its first in-window fill's
+`startPosition`, applies fills in `(time, tid)` order, and checks each start and the
+final clearinghouseState size (relative tolerance 1e-8 with a one-unit floor).
+A coin with no fills uses its current size throughout the window. Stored opening
+wallet snapshots are no longer required. The underwater flag still uses current
+clearinghouseState unrealized PnL.
+
+Each coin uses one complete hourly price series: exact-hour Hyperliquid
+`market_snapshots` marks (including tick and v1 imports), or, as a named fallback,
+HL 1h candle closes at the candle's end hour. The sources are recorded in score
+metrics and the visible coverage note. Series are never spliced or forward-filled.
+Only observations at or before `now` are eligible; the partial final hour uses
+its opening hourly mark, named by `mark_as_of`.
+
+Hourly trading PnL is post-fill inventory times the next mark change, plus signed
+fill size times (hourly mark minus fill price), less fees. Funding is added, and
+changes are summed into UTC days, padded with zero only when inactive. The daily
+realized component retains closedPnl less fees; the remainder is delta unrealized.
+Average gross exposure for beta now uses the same hourly position path and marks.
+Missing required marks or position inconsistencies leave holes in the daily curve,
+write named quality events, and withhold Quality ranking. A complete series can
+rank on its first scoring run; following and S7 remain strictly after scoring.

@@ -203,7 +203,8 @@ def test_pace_and_config_validation():
         load_config().model_validate({**load_config().model_dump(), 'scoring_weight_per_minute': 801})
 
 
-def test_full_scoring_produces_both_rankings_with_observed_marks():
+@pytest.mark.parametrize('missing_mark', [False, True])
+def test_full_scoring_produces_both_rankings_without_wallet_snapshots(missing_mark):
     paths = setup()
     candidate(paths)
     start = NOW.normalize() - pd.Timedelta(days=29)
@@ -212,16 +213,18 @@ def test_full_scoring_produces_both_rankings_with_observed_marks():
         at = start + pd.Timedelta(days=i, hours=2)
         fills.extend([fill(2*i, time=at.value//1000000),
                       fill(2*i+1, time=(at+pd.Timedelta(hours=3)).value//1000000,
-                           start=1, side='A', pnl=1000+i*10)])
+                           start=1, side='A', pnl=1000+i*10, price=1100+i*10)])
     with market.write_session(paths, 'test') as conn:
         for i in range(32):
             day = start + pd.Timedelta(days=i-1)
             if day <= NOW:
-                conn.execute('''INSERT INTO wallet_accounts VALUES (?, '0xstream', '', 20000, 0, 10000)''', [day])
                 conn.execute('''INSERT INTO candles(instrument_id,interval,ts,close) VALUES ('hl:BTC','1d',?,?)''',
                              [day, 100 + i + (i % 3)])
     with market.write_session(paths, 'test') as conn:
-        conn.execute("INSERT INTO market_snapshots(instrument_id,ts,mark_px) VALUES ('hl:BTC',?,131)", [NOW])
+        for hour in pd.date_range(start, NOW, freq='h'):
+            if missing_mark and hour == start + pd.Timedelta(hours=3):
+                continue
+            conn.execute("INSERT INTO market_snapshots(instrument_id,ts,mark_px) VALUES ('hl:BTC',?,131)", [hour])
     def handle(request):
         kind = json.loads(request.content)['type']
         payload = (fills if kind == 'userFills' else [] if kind == 'userFunding' else
@@ -238,8 +241,14 @@ def test_full_scoring_produces_both_rankings_with_observed_marks():
     assert budget.peak_per_minute(0) <= 800
     with market.connect(paths) as conn:
         ranks = conn.execute('SELECT quality_rank,tradytics_rank,followed FROM wallet_scores').fetchone()
-        assert ranks == (1, 1, True)
+        assert ranks == ((None, 1, False) if missing_mark else (1, 1, True))
         assert conn.execute('SELECT count(*) FROM wallet_daily').fetchone()[0] == 30
+        if missing_mark:
+            values = json.loads(conn.execute('SELECT metrics FROM wallet_scores').fetchone()[0])
+            assert values['pnl'] is None
+            assert 'BTC: missing hourly marks' in values['coverage_note']
+            assert conn.execute("SELECT count(*) FROM quality_events WHERE message LIKE '%BTC: missing hourly marks%'").fetchone()[0] == 1
+            assert conn.execute('SELECT count(*) FROM wallet_daily WHERE pnl IS NULL').fetchone()[0] == 1
     assert paths.current.exists()
     client.close()
 

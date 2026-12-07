@@ -22,7 +22,7 @@ from cdash.wallets.common import milliseconds, order_id, perp_fills, segment_of,
 from cdash.wallets.fetch import WalletFetcher
 from cdash.wallets.funding import estimate_funding
 from cdash.wallets.metrics import metrics
-from cdash.wallets.pnl import daily_series
+from cdash.wallets.pnl import hourly_marks, marked_series
 from cdash.wallets.trips import round_trips
 
 SEGMENTS = ('crypto', 'equity_macro')
@@ -187,7 +187,8 @@ def rank(rows, config):
         quality, components = [], []
         for row in group:
             m = row['metrics']
-            if (m.get('screened_out') or row['class'] != 'directional' or row['underwater'] or
+            if (m.get('screened_out') or m.get('coverage_gaps') or m.get('pnl') is None or
+                    row['class'] != 'directional' or row['underwater'] or
                     m['trips_closed'] < config.quality_trips or
                     m['active_days'] < config.quality_active_days or m['pnl'] < config.quality_pnl):
                 continue
@@ -427,37 +428,21 @@ def score_wallet(paths, address, discovery, *, now, config, client, historical=F
         ps = [p for a in segment_accounts for p in a['positions']]
         unrealized = sum(p['unrealized_pnl'] for p in ps)
         value = sum(a['account_value'] for a in segment_accounts)
-        dexes = {a['dex'] for a in segment_accounts}
-        observed = previous[previous.dex.isin(dexes)].copy() if not previous.empty else previous
-        baseline = observed[(observed.ts <= start) &
-                            (observed.ts >= start - pd.Timedelta(days=1))] if not observed.empty else observed
-        if not baseline.empty:
-            baseline = baseline.sort_values('ts').drop_duplicates('dex', keep='last')
-        initial_mark = (float(baseline.unrealized_pnl.sum()) if
-                        not baseline.empty and set(baseline.dex) == dexes else None)
-        marks = {}
-        if not observed.empty:
-            observed['date'] = pd.to_datetime(observed.ts, utc=True).dt.date
-            for day, observations in observed[observed.ts >= start].groupby('date'):
-                latest = observations.sort_values('ts').drop_duplicates('dex', keep='last')
-                if set(latest.dex) == dexes:
-                    marks[day] = float(latest.unrealized_pnl.sum())
-        frame = daily_series(address, fills, funding, start=start, now=now, segment=segment,
-                             end_unrealized=unrealized, account_value=value,
-                             start_unrealized=initial_mark, daily_marks=marks)
+        with market.connect(paths) as conn:
+            coins = {r['coin'] for r in fills if r['time'] >= milliseconds(start)
+                     and segment_of(r['coin']) == segment}
+            coins.update(p['instrument'].removeprefix('hl:') for p in ps)
+            marks = hourly_marks(conn, coins, start=start, now=now)
+        frame, coverage = marked_series(address, fills, funding, ps, marks,
+                                        start=start, now=now, segment=segment,
+                                        account_value=value)
         benchmark_id = 'hl:BTC' if segment == 'crypto' else 'hl:xyz:SP500'
         b = benchmarks[benchmarks.instrument_id == benchmark_id].copy()
         returns = None
         if not b.empty:
             b['date'] = pd.to_datetime(b.ts, utc=True).dt.date
             returns = b.set_index('date')['close'].pct_change(fill_method=None)
-        exposures = [sum(abs(p['notional_usd']) for p in ps)]
-        if not observed.empty:
-            for _, observations in observed[observed.ts >= start].groupby('date'):
-                latest = observations.sort_values('ts').drop_duplicates('dex', keep='last')
-                if set(latest.dex) == dexes and latest.gross_exposure.notna().all():
-                    exposures.append(float(latest.gross_exposure.sum()))
-        exposure = float(np.mean(exposures))
+        exposure = coverage['average_exposure']
         m = metrics(trips, frame, fills, now=now, segment=segment, benchmark=returns,
                     average_exposure=exposure or None, end_unrealized=unrealized,
                     account_value=value)
@@ -476,14 +461,13 @@ def score_wallet(paths, address, discovery, *, now, config, client, historical=F
             hours[r['time'] // 3600000] = hours.get(r['time'] // 3600000, 0) + 1
         m['tick_fill_weight'] = request_weight('userFillsByTime', min(2000, max(buckets.values(), default=0)))
         m['sweep_fill_weight'] = request_weight('userFillsByTime', min(2000, max(hours.values(), default=0)))
-        m['coverage_note'] = ('Initial unrealized mark unavailable; marked PnL is provisional'
-                              if initial_mark is None else 'Latest observed daily marks; baseline no older than one day')
-        m['baseline_observed_at'] = None if baseline.empty else str(baseline.ts.min())
+        m.update(coverage)
         m['average_exposure'] = exposure
-        m['exposure_source'] = 'Mean observed daily gross position notional'
-        # Incomplete marked PnL cannot satisfy a marked quality gate.
-        if initial_mark is None or not m['daily_marks_complete']:
+        m['exposure_source'] = 'Mean hourly gross position notional from reconstructed path and marks'
+        if coverage['coverage_gaps']:
             m['market_adjusted_sharpe'] = None
+        m = {key: None if isinstance(value, float) and not math.isfinite(value) else value
+             for key, value in m.items()}
         window = [r for r in fills if r['time'] >= milliseconds(start)
                   and segment_of(r['coin']) == segment]
         scores.append(dict(date=now.date(), as_of=now, address=address, segment=segment,
@@ -532,6 +516,10 @@ def commit_batch(paths, batch, now):
                      for r in result['scores']], ['date', 'address', 'segment'])
                 conn.execute('INSERT INTO wallet_score_progress VALUES (?, ?) ON CONFLICT DO NOTHING',
                              [now, address])
+                for score_row in result['scores']:
+                    gaps = score_row['metrics'].get('coverage_gaps', [])
+                    if gaps:
+                        _event(conn, now, address + ':' + score_row['segment'], '; '.join(gaps))
                 if result['incomplete']:
                     _event(conn, now, address, 'Fill ceiling, stalled paging or position continuity gap')
             conn.execute('DELETE FROM wallet_fills WHERE ts < ?', [now - pd.Timedelta(days=45)])
@@ -724,6 +712,6 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
                 frame['source'] = 'Hyperliquid / stored wallet observations'
                 frame['published_as_of'] = now
                 artifacts[name] = Artifact('history', frame)
-            notes['wallet_scores'] = _json(summary) + ' Ranks are descriptive; only events after as_of are out of sample. Missing initial marks cannot qualify for quality ranks.'
+            notes['wallet_scores'] = _json(summary) + ' Ranks are descriptive; only events after as_of are out of sample. Missing hourly marks or position coverage gaps cannot qualify for quality ranks.'
             publish(paths, artifacts, now, notes=notes)
         return 3 if failed else 0

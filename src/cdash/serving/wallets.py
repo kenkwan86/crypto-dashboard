@@ -16,7 +16,8 @@ def build(conn, paths, now):
             pins = {r['address'] for r in state.execute('SELECT * FROM pinned_wallets')
                     if r['pinned_at'] and pd.Timestamp(r['pinned_at']) <= now}
     scores['pinned'] = scores.address.isin(pins)
-    for key in ('pnl', 'win_rate', 'profit_factor', 'max_drawdown', 'sharpe', 'trips_closed'):
+    for key in ('pnl', 'win_rate', 'profit_factor', 'max_drawdown', 'sharpe', 'trips_closed',
+                'coverage_note', 'mark_as_of'):
         scores[key] = scores.metrics.map(lambda value, key=key: json.loads(value or '{}').get(key))
     members = set(scores.loc[scores.followed.fillna(False) | scores.pinned |
                             (scores.quality_rank <= 200) | (scores.tradytics_rank <= 200), 'address']) | pins

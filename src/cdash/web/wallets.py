@@ -100,7 +100,7 @@ def build(snapshot, route, *, now, address=None, filters=None):
             for rank, title in [('quality_rank', 'Quality'), ('tradytics_rank', 'Tradytics rule')]:
                 data = select(ranks, 'segment', segment)
                 data = data.loc[data[rank].notna()].sort_values(rank) if rank in data else data
-                columns = [(c, c.replace('_', ' ')) for c in (rank, 'address', 'class', 'pnl', 'win_rate', 'profit_factor', 'sharpe', 'max_drawdown', 'trips_closed', 'covered_from', 'covered_to', 'ceiling_hit', 'underwater', 'followed', 'control', 'pinned')]
+                columns = [(c, c.replace('_', ' ')) for c in (rank, 'address', 'class', 'pnl', 'win_rate', 'profit_factor', 'sharpe', 'max_drawdown', 'trips_closed', 'covered_from', 'covered_to', 'ceiling_hit', 'underwater', 'followed', 'control', 'pinned', 'mark_as_of', 'coverage_note')]
                 section = table(snapshot, 'wallet_rankings', label + ' — ' + title, data=data, columns=columns,
                     note='Descriptive daily ranking. Covered span and flags apply to this score; missing metrics stay unavailable.')
                 section['ranking'] = True
@@ -111,7 +111,10 @@ def build(snapshot, route, *, now, address=None, filters=None):
         if profiles.empty:
             return [placeholder('Unknown wallet', 'No published profile for this address.')], 404
         profile = profiles.iloc[0]
-        sections = []
+        coverage = select(frame(snapshot, 'wallet_rankings'), 'address', address)
+        sections = [table(snapshot, 'wallet_rankings', 'Mark coverage and sources', data=coverage,
+                          columns=[(c, c.replace('_', ' ')) for c in
+                                   ('segment', 'mark_as_of', 'coverage_note')])]
         for key, title in [('daily', 'Marked equity curve'), ('trips', 'Trips'),
                            ('positions', 'Open positions with liquidation prices'), ('prints', 'Recent prints')]:
             data = pd.DataFrame(json.loads(profile[key]))

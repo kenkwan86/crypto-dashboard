@@ -266,7 +266,9 @@ are shared by every priority. No new network calls are introduced by reporting.
 `wallet_rankings` (history, score/hourly/daily publication) contains the latest score
 batch per segment: address, both ranks, class, covered_from/to, followed/control,
 pinned, ceiling_hit, underwater and scalar PnL, win rate, profit factor, drawdown,
-Sharpe and closed-trip metrics. `rank_persistence` (history) selects the latest
+Sharpe and closed-trip metrics, plus mark_as_of and coverage_note (hourly price
+sources or named coverage gaps, displayed on rankings and profiles).
+`rank_persistence` (history) selects the latest
 measurable seven-day and monthly cohorts per segment, otherwise the latest unmeasured week cohort;
 its date is the cohort start, not the publication date. Both include source/as_of.
 

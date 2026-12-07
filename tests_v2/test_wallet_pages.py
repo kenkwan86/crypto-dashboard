@@ -22,7 +22,8 @@ def generation(count=1):
                  quality_rank=n+1, tradytics_rank=n+1, followed=True, control=False,
                  **{'class': 'directional'}, pnl=42, win_rate=.7, profit_factor=2,
                  covered_from=NOW, covered_to=NOW, ceiling_hit=False, underwater=False,
-                 as_of=NOW, source='synthetic wallet observations')
+                 as_of=NOW, source='synthetic wallet observations', mark_as_of=NOW.isoformat(),
+                 coverage_note='BTC: HL 1h candle closes (synthetic)')
             for segment in ('crypto', 'equity_macro') for n in range(count)]
     observation = dict(address=ADDRESS, instrument='hl:BTC', ts=NOW.isoformat(),
                        source='synthetic wallet observations', as_of=NOW.isoformat(),
@@ -51,6 +52,8 @@ def test_routes_and_unknown(populated):
         assert response.status_code == (200 if populated else 404)
         if populated:
             assert 'Marked equity curve' in response.text
+            assert 'BTC: HL 1h candle closes (synthetic)' in response.text
+            assert 'BTC: HL 1h candle closes (synthetic)' in client.get('/wallets').text
             assert 'liquidation prices' in response.text
             assert len(response.content) < 500_000
             assert '0x1234…abcd' in client.get('/flow').text
@@ -96,7 +99,7 @@ def test_profile_artifact_selection_and_cutoff():
         market.run_migrations(conn)
         for address, rank in [('top', 200), ('outside', 201)]:
             conn.execute('''INSERT INTO wallet_scores(date,address,segment,as_of,quality_rank,metrics)
-                VALUES (?,?,'crypto',?,?,?)''', [NOW.date(), address, NOW, rank, '{"pnl":42}'])
+                VALUES (?,?,'crypto',?,?,?)''', [NOW.date(), address, NOW, rank, json.dumps(dict(pnl=42, coverage_note='BTC: missing hourly marks', mark_as_of=NOW.isoformat()))])
         conn.execute('INSERT INTO wallet_daily(address,date,segment,account_value) VALUES (?,?,?,?)',
                      [ADDRESS, NOW.date(), 'crypto', 123])
         conn.execute('INSERT INTO wallet_daily(address,date,segment,account_value) VALUES (?,?,?,?)',
@@ -109,6 +112,8 @@ def test_profile_artifact_selection_and_cutoff():
     assert persistence.month_share.dropna().tolist() == [.6]
     assert set(profiles.address) == {ADDRESS, 'top'}
     assert rankings.pnl.tolist() == [42, 42]
+    assert rankings.coverage_note.tolist() == ['BTC: missing hourly marks'] * 2
+    assert rankings.mark_as_of.tolist() == [NOW.isoformat()] * 2
     assert json.loads(profiles.set_index('address').loc[ADDRESS, 'daily'])[0]['account_value'] == 123
 
 

@@ -386,3 +386,5 @@ Checks: 451 offline tests pass (10 new cases); Ruff and scoped whitespace checks
 Tests cover filters, privacy, unknown-wallet 404, app.db round trips, CSRF, profile cutoff/selection, persistence and DuckDB-free web imports.
 No plan deviations or dependencies; existing scorer pin reads reused. No live calls, production writes, service changes or commits; no soak started.
 All scratch data used .scratch/4e with one reused pytest basetemp and was removed; ready for reviewer checks and commit.
+
+2026-12-08 — step 4c MTM follow-up: replaced opening wallet snapshots with reconciled fill paths and hourly marks; named gaps withhold Quality and remain visible in wallet pages. Checks: 463 offline tests pass (12 added cases), Ruff and whitespace clean. Refinements: beta exposure uses the hourly path; partial final hour explicitly uses its opening mark. No dependencies or other deviations; one reused .scratch/4c-mtm root removed, no production writes, changes uncommitted.
