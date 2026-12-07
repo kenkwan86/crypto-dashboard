@@ -73,3 +73,13 @@ Reviewer run 2026-12-07 08:45 UTC: `tools/run_universe.sh` exit 0, 50 bases, 23 
 23 removed against the 2026-09-11 universe (previous file kept as
 `data/universe-history/2026-12-07.parquet`). Timer installed and enabled; first run
 2027-01-01 00:37 UTC.
+
+### 2026-12-07 — phase 1 setup (v2 worktree)
+
+Worktree `/home/kk/code/crypto-dashboard-v2` on branch `v2`, created from `main` at
+5d0ccaa. `pyproject.toml` (Python 3.13, v1's verified pins plus the HUD's web stack),
+`uv.lock`, `.venv` via `uv sync` (Codex has no network, so the reviewer syncs). Rule 11
+API facts checked live by the reviewer and written to `docs/hl-api-facts.md`; recorded
+responses in `tests_v2/fixtures/hl/`. Differences from the plan: a full 2,000-fill page
+costs 120 weight, not 25 (event-driven tick fetches stay small); `userRole` costs 60, so it
+is cached; account value is per venue; the HIP-3 oracle moves while US cash is closed.

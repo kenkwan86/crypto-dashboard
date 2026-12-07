@@ -1,0 +1,60 @@
+[project]
+name = "crypto-dashboard"
+version = "2.0.0.dev0"
+description = "Crypto derivatives dashboard v2: Hyperliquid (main and HIP-3) perps, positioning, funding, liquidations and wallet intelligence"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    # v1's pins, verified on Python 3.13 (requirements.txt, 2026-10-15)
+    "ccxt==4.5.85",
+    "duckdb==1.5.6",
+    "pyarrow==25.0.1",
+    "pandas==3.0.6",
+    "numpy==2.4.6",
+    "httpx==0.28.1",
+    "plotly==7.1.0",
+    # v1 wallet stream (phase 0b)
+    "websockets==17.4",
+    # HUD web stack (market-drivers-HUD pins)
+    "fastapi==0.136.1",
+    "uvicorn==0.46.0",
+    "jinja2==3.1.6",
+    "python-multipart>=0.0.9",
+    "typer>=0.16,<0.20",
+    "pyyaml==6.0.2",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.7,<3",
+    "tenacity>=9.0,<10",
+]
+
+[project.scripts]
+cdash = "cdash.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9",
+    "ruff==0.8.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cdash"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests_v2"]
+pythonpath = ["src", "."]
+tmp_path_retention_policy = "none"
+tmp_path_retention_count = 0
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+include = ["src/**/*.py", "tests_v2/**/*.py"]
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
