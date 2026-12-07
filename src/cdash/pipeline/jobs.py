@@ -33,6 +33,8 @@ def write_result(conn, result, run_id):
         if table in PROVENANCE:
             frame = frame.assign(writer='cdash', ingested_at=datetime.now(UTC),
                                  import_source=None, run_id=run_id)
+        if table in {'universe_membership', 'leaderboard_daily'}:
+            frame = frame.assign(writer='cdash', ingested_at=datetime.now(UTC), import_source=None)
         if table == 'funding':
             frame = frame.assign(_rank=frame['kind'].map({'live': 0, 'settled': 2}).fillna(1))
             frame = frame.sort_values('_rank', kind='stable').drop(columns='_rank')

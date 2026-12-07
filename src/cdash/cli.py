@@ -22,11 +22,30 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 for _name, _phase in {
     "weekly": 5, "setups": 5,
-    "brief": 5, "serve": 3, "backfill": 2, "import": 2,
+    "brief": 5, "serve": 3, "backfill": 2,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
     _register_stub(wallets_app, _name, 4)
+
+
+import_app = typer.Typer(help="Read-only imports from older stores.")
+app.add_typer(import_app, name="import")
+
+
+@import_app.command("v1")
+def import_v1_cmd(
+    source: str = typer.Option('/home/kk/code/crypto-dashboard/data', '--source'),
+    dry_run: bool = typer.Option(False, '--dry-run'),
+) -> None:
+    """Reconcile v1 parquet and import it without changing the source tree."""
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from cdash.importer.v1 import import_v1
+
+    raise typer.Exit(import_v1(data_paths(), datetime.now(UTC), Path(source), dry_run=dry_run,
+                              emit=typer.echo))
 
 
 @app.command("collect")

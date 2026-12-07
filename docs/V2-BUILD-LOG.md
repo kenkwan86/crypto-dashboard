@@ -208,3 +208,26 @@ linear markets (5 min 40 s before); collect exit 0 in 5 min 24 s (binance 2,700 
 48 h sweeps, bybit 104, coinalyze 2,646; 4 Coinalyze markets without history logged as
 warnings, as v1 skipped them); daily exit 0 (Deribit 2,068 rows, leaderboard 47,692
 wallets, 1,615 universe rows). Collect's duration matches v1's (339 s).
+
+### 2026-12-07 — step 2b: read-only v1 import
+Built `cdash import v1`, exact v1 reconciliation, provenance, native protection and table-year write batches.
+Imported phase 0 snapshots/leaderboard, universe histories and atomic, idempotent phase 0b activity batches.
+Added migration 0003 for auxiliary provenance, read-only preview locks, run records and failure quality events.
+Checks: 184 offline tests pass (13 new cases; obsolete import stub removed); ruff and whitespace checks clean.
+Scratch-root CLI dry-run/import/re-import/validate pass; source hashes and mtimes unchanged in tests.
+No scope deviations or dependencies; undated universe backups use filename observation dates, documented in collectors.md.
+No live calls, secrets reads, production writes, commits or soak started; next: 2c analytics, then 2d frozen-copy parity.
+
+### 2026-12-07 — step 2b review fix: overlapping import families
+Added column-wise merging with legacy OI/funding priority in either import order.
+Migration 0004 keeps the first import path and records other contributors in merged_sources.
+Six new offline cases cover both orders, retries, source refresh, native protection and source immutability.
+Checks: 190 tests pass; ruff clean; fresh /tmp-root validate applies all four migrations.
+No plan deviations or dependencies; existing uncommitted work preserved; no production writes or live calls.
+Reviewer 2b: frozen copy of v1 data taken 2026-12-07 09:51 UTC at
+`/home/kk/data/crypto-dashboard/parity/v1-frozen-20261207` (89 MB, md5 list kept); import into
+a scratch root in 1 min 44 s: ohlcv 1,695,153, funding 495,807, open_interest 733,261,
+liquidations 179,638, DVOL 99,568, chain 270,142 rows after v1's dedupe; phase-0 snapshots
+2,308; leaderboard 47,687; 0b activity 78 batches. Re-run idempotent (batches skipped);
+source tree unchanged (md5). Fixed in review: a phase-0 snapshot no longer overwrites v1's
+ccxt Hyperliquid OI at the same hour (column-wise merge, order independent).

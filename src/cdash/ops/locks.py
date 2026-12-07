@@ -24,10 +24,11 @@ class LockBusy(TimeoutError):
 
 
 class FileLock:
-    def __init__(self, path: Path, shared: bool = False, *, job: str = "unknown"):
+    def __init__(self, path: Path, shared: bool = False, *, job: str = "unknown", read_only: bool = False):
         self.path = Path(path)
         self.shared = shared
         self.job = job
+        self.read_only = read_only
         self._fd = None
         self._owner = None
 
@@ -36,8 +37,9 @@ class FileLock:
             raise ValueError("Lock timeout must be nonnegative")
         if self._fd is not None:
             raise RuntimeError("This lock is already held")
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        if not self.read_only:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_RDONLY if self.read_only else os.O_RDWR | os.O_CREAT, 0o600)
         deadline = time.monotonic() + timeout_s
         try:
             while True:
@@ -57,6 +59,8 @@ class FileLock:
         self._owner = _owner(self.path)
         if not self.shared:
             _HELD[self._owner] = _HELD.get(self._owner, 0) + 1
+        if self.read_only:
+            return self
         # Diagnostics are advisory and must never cause admission to fail.
         try:
             self.path.with_suffix(self.path.suffix + ".info.json").write_text(json.dumps({

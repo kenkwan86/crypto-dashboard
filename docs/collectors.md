@@ -222,3 +222,46 @@ Additional offline cases cover ccxt OI conversion, pagination and shared sweep
 deadlines, Coinalyze pacing/retries, universe ranking and timestamp cutoffs,
 leaderboard budget/retries, migration preservation, CLI secret-loading boundaries,
 job locks and the two unit schedules. Fixtures are synthetic, not live recordings.
+
+### v2 read-only v1 import (step 2b)
+
+`cdash import v1 --source /path/to/v1/data` imports the six legacy market tables,
+current universe identities, both universe history directories, phase 0 snapshots
+and leaderboard, and phase 0b activity batches. The default source is
+`/home/kk/code/crypto-dashboard/data`; use a frozen copy for analytic parity.
+Set `CDASH_DATA` to a separate temporary directory for verification. `--dry-run`
+reports counts without changing either store. No source file is written, removed,
+renamed or locked, including successfully imported activity batches.
+
+Market reconciliation uses v1 keys and its complete-row ordering: funding kind
+(settled, unknown, live), ingestion time, filename, then row number. Files are
+reconciled together before each observation-year write, even if a row was stored
+in a differently named year file. Native `writer='cdash'` rows win; older imports
+can be refreshed. Instruments already in v2 are retained. Reports distinguish new
+inserts, updates, native conflicts and already ingested activity batches.
+
+When legacy OI and phase-0 snapshots overlap, legacy `open_interest.oi_usd`
+has priority in either import order; phase 0 fills missing snapshot fields.
+The same rule gives legacy funding priority over phase-0 funding on a shared key.
+Other cross-family columns keep existing non-NULL values and fill only holes.
+Migration 0004 keeps the first `import_source` and records additional paths in
+`merged_sources`. Reimports refresh their own family's values while preserving
+legacy OI/funding priority and native rows. Provenance metadata stays with the
+first source; the `source` field for OI/funding identifies the preferred series.
+
+Original writer and ingestion time are retained; absent writer falls back to the
+filename tag, or NULL for untagged legacy files. Import paths are relative and
+prefixed `v1:`. Hyperliquid coin mapping uses `universe.parquet`, falling back to
+the legacy symbol; Binance/Bybit use the universe exchange symbol or the legacy
+symbol plus USDT. Both the instrument's legacy and venue identities are retained.
+History with `effective_at` keeps it; backups without it use the filename date as
+an observation of the previous membership, not a claimed inception date. The
+current universe file supplies identities only, without inventing a membership date.
+
+Each activity batch sums both sides by UTC date, address and instrument. Its
+`v1-activity:<date>/<file>` marker commits with the aggregate, so retries cannot
+count it twice. Underscore files/directories, temporary files, wallet research
+outputs, collection health and analytics caches are excluded. Each write batch
+releases the database lock; reconciliation holds no writer lock. Failures produce
+quality events and a failed run, with a nonzero command exit; committed batches
+remain available and safe to retry. This step does not publish serving artifacts.
