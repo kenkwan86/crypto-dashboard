@@ -14,6 +14,8 @@ All must be confirmed before phase 6 (cutover). "Verify" says how anyone can con
 | 0b | `crypto-dashboard-wallet-stream.service` up 24h without gaps | 2026-12-07 08:39 | `systemctl --user status crypto-dashboard-wallet-stream` shows active since start with no restarts (`NRestarts=0` in `systemctl --user show -p NRestarts crypto-dashboard-wallet-stream`); `logs/wallet-stream-status.json` `last_flush_utc` within 2 minutes of now; one or more batch files under `data/wallets/activity/<date>/` for every hour since start (`ls data/wallets/activity/*/ \| cut -c10-11 \| sort \| uniq -c`); `reconnects_total` small and `skipped_trades_total` 0 or explained | pending |
 | 1 | `cdash-tick` (market part) runs for 24h | 2026-12-07 09:20 UTC (first timer run) | `systemctl --user list-timers cdash-tick.timer` shows it firing every 5 min; `journalctl --user -u cdash-tick --since '24 hours ago' \| grep -c 'Finished'` about 288 and no `Failed`; in DuckDB (`.venv/bin/python -c` with `duckdb.connect('/home/kk/data/crypto-dashboard/market.duckdb', read_only=True)` while no tick runs) `SELECT count(DISTINCT ts) FROM market_snapshots WHERE ts > now() - INTERVAL 24 HOUR` about 288; `serving/current` as-of within 10 min | pending |
 | 3 | `cdash-web` on :8502 up 24h | 2026-12-07 13:41 UTC | `systemctl --user show -p NRestarts,ActiveEnterTimestamp cdash-web` shows no restart since start; `.venv/bin/python tools/check_pages.py http://100.91.17.94:8502` all 200; `journalctl --user -u cdash-web --since '24 hours ago' \| grep -c ' 500 '` is 0 | pending |
+| 4 | 7 days of daily wallet scoring (rank persistence measurable) | 2026-12-08 01:00 UTC (first `cdash-wallets-score` timer run) | `journalctl --user -u cdash-wallets-score` shows 7 successful daily runs; `/wallets` shows 7-day rank persistence (not "not yet measurable"); `cdash wallets budget-report --since <start>` peak under 800 a minute | pending |
+| 5 | 14 days of live alerts graded | 2026-12-07 17:30 UTC (`cdash-setups.timer` installed) | `/setups` live record shows graded alerts with n and hit rate per setup; `sqlite3 app.db "select count(*) from alert_grades"` > 0 and growing; `journalctl --user -u cdash-setups` without failures for 14 days | pending |
 
 ## Log
 
@@ -435,3 +437,27 @@ the archived spread (descriptive). Fixed in review: S3 listing age used no lower
 Tick step 4 runs S2 (HIP-3), S7 and S8 after the write on a read connection, boxed to 2 s; failures are quality events. `setups_state` artifact feeds `/setups`, Home "Live setups" (passed only) and each market's alert history.
 `cdash brief` / `cdash weekly`: facts bundle (as_of, source, age, gaps) from the serving generation and app.db, `claude -p --tools ""`, 600 s; success or a failed row with the reason in app.db, markdown under `briefs/`. Weekly grades, rebuilds the universe, then builds the facts (so universe changes include that rebuild). New units: cdash-setups (:35), cdash-brief, cdash-weekly.
 Tests: test_setups_live.py and test_brief.py added; frozen YAML/CHANGELOG untouched; nothing installed or started; scratch removed.
+
+### 2026-12-07/08 — phases 4 and 5 deployed; build complete pending soaks (reviewer)
+
+Orchestration change (KK, 2026-12-08 00:18 +08): Codex runs stopped over token use; 5c/5d
+were built by one Sonnet subagent, everything else after that by the reviewer directly.
+Codex runs used: 47 (at least 2.8M tokens); 7 were cut short by an app restart or the
+/tmp quota and re-run. Lessons: no parallel Codex jobs; scratch on the worktree disk.
+
+Deployed `v2` 1fea7a2 (pushed). Checks: full suite 568 passed, ruff clean; migrations
+0010-0013 tested on a copy of the live database first; live: `cdash-wallet-stream` (372
+markets), `cdash-wallets-score` (01:00 UTC), `cdash-setups` (:35), `cdash-brief` (08:00 SGT),
+`cdash-weekly` (Sunday 15:00 SGT) installed. Live `cdash setups backtest` stored results for
+every setup (S3 failed on 45 events; S1, S2, S6 incubating on 26, 10 and 7 events; S4, S5
+waiting for HL 1h candles, cash_reference and HIP-3 premium history; S7, S8 forward only;
+archive crowding and regime re-runs descriptive, still null). Live `cdash brief` wrote
+`briefs/2026-12-07-daily.md` from the current generation (claude -p, sonnet).
+Live fixes: S8 crashed on NULL at_oi_cap; a long backfill published generations stamped
+with its start time, so they sorted before newer ticks (brief read a 3-hour-old
+generation) — ids now never go backwards.
+Open: HL funding (90 d) and 1h candle backfills still running (`logs/run-backfill.sh`);
+Quality wallet ranks need hourly marks, so the first useful followed set comes after the
+1h candle backfill; the brief's crypto funding block was missing (cross-section history
+artifact not in that generation); `CLAUDE.md`/`README.md` still describe v1.
+Next: confirm soaks; then KK decides cutover (phase 6). Nothing in v1 changed.
