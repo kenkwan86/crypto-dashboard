@@ -12,6 +12,7 @@ All must be confirmed before phase 6 (cutover). "Verify" says how anyone can con
 | Phase | Checkpoint | Started (UTC) | Verify | Status |
 |---|---|---|---|---|
 | 0b | `crypto-dashboard-wallet-stream.service` up 24h without gaps | 2026-12-07 08:39 | `systemctl --user status crypto-dashboard-wallet-stream` shows active since start with no restarts (`NRestarts=0` in `systemctl --user show -p NRestarts crypto-dashboard-wallet-stream`); `logs/wallet-stream-status.json` `last_flush_utc` within 2 minutes of now; one or more batch files under `data/wallets/activity/<date>/` for every hour since start (`ls data/wallets/activity/*/ \| cut -c10-11 \| sort \| uniq -c`); `reconnects_total` small and `skipped_trades_total` 0 or explained | pending |
+| 1 | `cdash-tick` (market part) runs for 24h | 2026-12-07 09:20 UTC (first timer run) | `systemctl --user list-timers cdash-tick.timer` shows it firing every 5 min; `journalctl --user -u cdash-tick --since '24 hours ago' \| grep -c 'Finished'` about 288 and no `Failed`; in DuckDB (`.venv/bin/python -c` with `duckdb.connect('/home/kk/data/crypto-dashboard/market.duckdb', read_only=True)` while no tick runs) `SELECT count(DISTINCT ts) FROM market_snapshots WHERE ts > now() - INTERVAL 24 HOUR` about 288; `serving/current` as-of within 10 min | pending |
 
 ## Log
 
@@ -163,3 +164,26 @@ Backup/compact failures include 200-character messages for database, filesystem 
 Added 12 regression cases for closed WAL state, missing app state and bounded/class-only diagnostics.
 Checks: `.venv/bin/python -m pytest -q`: 111 passed; `.venv/bin/ruff check .`: clean.
 No plan deviations, dependencies, live calls or production writes; existing work preserved and uncommitted.
+
+### 2026-12-07 — phase 1f: market tick systemd units
+Added tick service/timer and installation, schedule, status and secrets guidance.
+Reviewed backup/compact units; their v2 paths and UTC schedules remain unchanged.
+Added 24 offline checks for unit contracts, v2 isolation and minute-07 calendar collisions.
+Checks: full pytest 135 passed; unit-only pytest 24 passed; ruff clean.
+No deviations, dependencies, secrets reads, service installation or systemctl calls.
+No soak started; changes uncommitted. Next: reviewer installation and operational checks.
+
+Reviewer 0b (2) live check: v1's 09:07 UTC hourly run wrote `logs/hl-status.json` (ok, 577
+rows on 11 venues, leaderboard already_today); the dashboard warning reads it.
+
+### 2026-12-07 — phase 1 automated checks (reviewer)
+
+- Offline tests: 135 pass; ruff clean.
+- `cdash tick` one-shot against `/home/kk/data/crypto-dashboard`: exit 0, 577 markets,
+  generation published. `cdash backup` one-shot: exit 0, verified copy and app.db
+  quick_check ok. `cdash compact` (scratch root): exit 0, row counts preserved.
+- Restic: `~/bin/restic-backup` backs up `~/data` with excludes that do not match the v2
+  root, and its SQLite pass snapshots `~/data/*/*.db`, so `app.db` is included; the DuckDB
+  file is covered by `cdash backup`'s copies in `backups/`.
+- Units installed and enabled: `cdash-tick.timer` (every 5 min at :xx:30), `cdash-backup.timer`
+  (03:30 UTC), `cdash-compact.timer` (04:30 UTC on day 1). v1 units untouched.

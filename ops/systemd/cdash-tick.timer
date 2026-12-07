@@ -1,0 +1,11 @@
+[Unit]
+Description=Crypto Dashboard v2 five-minute market tick
+
+[Timer]
+# Runs at :00:30, :05:30, :10:30, etc. No v2 timer uses minute 07.
+OnCalendar=*:00/5:30
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
