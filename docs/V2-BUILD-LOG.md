@@ -13,6 +13,7 @@ All must be confirmed before phase 6 (cutover). "Verify" says how anyone can con
 |---|---|---|---|---|
 | 0b | `crypto-dashboard-wallet-stream.service` up 24h without gaps | 2026-12-07 08:39 | `systemctl --user status crypto-dashboard-wallet-stream` shows active since start with no restarts (`NRestarts=0` in `systemctl --user show -p NRestarts crypto-dashboard-wallet-stream`); `logs/wallet-stream-status.json` `last_flush_utc` within 2 minutes of now; one or more batch files under `data/wallets/activity/<date>/` for every hour since start (`ls data/wallets/activity/*/ \| cut -c10-11 \| sort \| uniq -c`); `reconnects_total` small and `skipped_trades_total` 0 or explained | pending |
 | 1 | `cdash-tick` (market part) runs for 24h | 2026-12-07 09:20 UTC (first timer run) | `systemctl --user list-timers cdash-tick.timer` shows it firing every 5 min; `journalctl --user -u cdash-tick --since '24 hours ago' \| grep -c 'Finished'` about 288 and no `Failed`; in DuckDB (`.venv/bin/python -c` with `duckdb.connect('/home/kk/data/crypto-dashboard/market.duckdb', read_only=True)` while no tick runs) `SELECT count(DISTINCT ts) FROM market_snapshots WHERE ts > now() - INTERVAL 24 HOUR` about 288; `serving/current` as-of within 10 min | pending |
+| 3 | `cdash-web` on :8502 up 24h | 2026-12-07 13:41 UTC | `systemctl --user show -p NRestarts,ActiveEnterTimestamp cdash-web` shows no restart since start; `.venv/bin/python tools/check_pages.py http://100.91.17.94:8502` all 200; `journalctl --user -u cdash-web --since '24 hours ago' \| grep -c ' 500 '` is 0 | pending |
 
 ## Log
 
@@ -315,3 +316,15 @@ Checks: 333 offline tests pass (600s timeout); final load/checker rerun 7 passed
 Preserved existing unknown-market 404 behavior, including empty roots; empty sidebar pages return 200 and checker reports unavailable market links.
 No dependencies or other plan deviations; no secrets reads, network, production writes, systemctl or commits.
 Scratch directories removed; service installation, live checker and 24-hour web soak await reviewer deployment.
+
+### 2026-12-07 — phases 2 and 3 complete (reviewer)
+
+Phase 2 automated check: parity passes (see the parity entry above). Live root: v1 imported
+(`cdash import v1`, 2 min 21 s; native v2 rows kept), HL backfills running in the background
+(`logs/backfill-2026-12-07.log`: 1d candles done; 90 days of funding; then 1h candles),
+using the shared budget (peaks logged at 800, never above).
+Phase 3 automated checks: 333 offline tests (every page 200 from a generation and from an
+empty root, duckdb-not-imported test, publish-under-load test with no mixed generations);
+live `tools/check_pages.py http://100.91.17.94:8502` all 200 (12 sidebar routes and one
+market per asset class, slowest 0.8 s). `cdash-web.service` enabled 13:41 UTC. v1's 8501 still
+200. Live `cdash collect` published history artifacts (6 min 49 s).
