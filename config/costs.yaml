@@ -1,0 +1,148 @@
+version: 1
+venues:
+  hl:
+    taker_fee_bp: 4.5
+    source: published fee schedule, verify
+    hip3_fee_multiplier: 2
+    note: HL main venue base fee; HIP-3 uses conservative double fee until deployer scale is verified.
+  binance:
+    taker_fee_bp: 5
+    source: published fee schedule, verify
+    hip3_fee_multiplier: 1
+    note: Base taker tier; verify before testing.
+  bybit:
+    taker_fee_bp: 5.5
+    source: published fee schedule, verify
+    hip3_fee_multiplier: 1
+    note: Base taker tier; verify before testing.
+asset_classes:
+  crypto_major:
+    hl:
+      half_spread_bp: 0.3
+      round_trip_bp: 9.6
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: 0.5
+      round_trip_bp: 11.0
+      measured_from: Binance USD-M order books via ccxt fetch_order_book(limit 50), 2026-12-07 14:21 UTC, majors
+        BTC/ETH/SOL/HYPE and 20 liquid alts; value = p75 cost of walking $10k from mid, rounded up to 0.1 bp.
+    bybit:
+      half_spread_bp: 0.6
+      round_trip_bp: 12.2
+      measured_from: Bybit USD-M order books via ccxt fetch_order_book(limit 50), 2026-12-07 14:21 UTC, majors BTC/ETH/SOL/HYPE
+        and 20 liquid alts; value = p75 cost of walking $10k from mid, rounded up to 0.1 bp.
+  crypto_alt:
+    hl:
+      half_spread_bp: 5.4
+      round_trip_bp: 19.8
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: 3.9
+      round_trip_bp: 17.8
+      measured_from: Binance USD-M order books via ccxt fetch_order_book(limit 50), 2026-12-07 14:21 UTC, majors
+        BTC/ETH/SOL/HYPE and 20 liquid alts; value = p75 cost of walking $10k from mid, rounded up to 0.1 bp.
+    bybit:
+      half_spread_bp: 4.5
+      round_trip_bp: 20.0
+      measured_from: Bybit USD-M order books via ccxt fetch_order_book(limit 50), 2026-12-07 14:21 UTC, majors BTC/ETH/SOL/HYPE
+        and 20 liquid alts; value = p75 cost of walking $10k from mid, rounded up to 0.1 bp.
+  index:
+    hl:
+      half_spread_bp: 8.1
+      round_trip_bp: 25.2
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no index market on binance in the v2 universe; a backtest needing it refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no index market on bybit in the v2 universe; a backtest needing it refuses.'
+  equity:
+    hl:
+      half_spread_bp: 1.8
+      round_trip_bp: 12.6
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no equity market on binance in the v2 universe; a backtest needing it refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no equity market on bybit in the v2 universe; a backtest needing it refuses.'
+  commodity:
+    hl:
+      half_spread_bp: 3.8
+      round_trip_bp: 16.6
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no commodity market on binance in the v2 universe; a backtest needing it refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no commodity market on bybit in the v2 universe; a backtest needing it refuses.'
+  fx:
+    hl:
+      half_spread_bp: 2.5
+      round_trip_bp: 14.0
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no fx market on binance in the v2 universe; a backtest needing it refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no fx market on bybit in the v2 universe; a backtest needing it refuses.'
+  pre_ipo:
+    hl:
+      half_spread_bp: 7.2
+      round_trip_bp: 23.4
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no pre_ipo market on binance in the v2 universe; a backtest needing it refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no pre_ipo market on bybit in the v2 universe; a backtest needing it refuses.'
+  unclassified:
+    hl:
+      half_spread_bp: 7.6
+      round_trip_bp: 24.2
+      measured_from: Hyperliquid l2Book via cdash costs sample --markets 10, 2026-12-07 14:18 and 14:29 UTC (US
+        pre-open and cash open), top 10 markets by OI per class; value = the larger of the two samples' p75 cost
+        of walking $10k from mid (includes the half-spread), rounded up to 0.1 bp.
+    binance:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no unclassified market on binance in the v2 universe; a backtest needing it
+        refuses.'
+    bybit:
+      half_spread_bp: null
+      round_trip_bp: null
+      measured_from: 'Not measured: no unclassified market on bybit in the v2 universe; a backtest needing it refuses.'
+method: 'Round trip = 2 * (taker_fee_bp * multiplier + half_spread_bp), multiplier = hip3_fee_multiplier for HIP-3
+  markets on hl, else 1 (round_trip_bp stored here uses multiplier 1). half_spread_bp is a conservative one-side
+  execution cost: the p75 across sampled markets of the cost of walking a $10k order from mid, which includes the
+  quoted half-spread and the depth beyond it. Samples are listed in measured_from; re-measure only with a CHANGELOG
+  entry. No missing value becomes zero.'

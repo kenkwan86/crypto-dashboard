@@ -388,3 +388,26 @@ No plan deviations or dependencies; existing scorer pin reads reused. No live ca
 All scratch data used .scratch/4e with one reused pytest basetemp and was removed; ready for reviewer checks and commit.
 
 2026-12-08 — step 4c MTM follow-up: replaced opening wallet snapshots with reconciled fill paths and hourly marks; named gaps withhold Quality and remain visible in wallet pages. Checks: 463 offline tests pass (12 added cases), Ruff and whitespace clean. Refinements: beta exposure uses the hourly path; partial final hour explicitly uses its opening mark. No dependencies or other deviations; one reused .scratch/4c-mtm root removed, no production writes, changes uncommitted.
+
+### 2026-12-07 — step 5a: setup and cost pre-registration
+Built budgeted l2Book sampler/CLI, migration 0012, S1-S8 YAML, placeholder costs, validated loaders, combined hash and changelog.
+Checks: 356 offline tests pass (23 new); 65 focused/migration checks pass; ruff clean; CLI help and fingerprint match checked.
+No backtest or forward outcome read; no live requests, secrets reads, production writes, dependencies or commits.
+Conservative choice: all primary periods start forward on 2026-12-07 plus required history, avoiding unknown legacy availability.
+S8 fixes premium as primary; HIP-3 fees conservatively double the base fee; definitions and measurement procedure documented.
+Reviewer next: sample live books, verify fees, fill venue-specific null costs/provenance and update hash before testing; scratch directories removed.
+
+### 2026-12-07 — step 5a review fix: historical eligibility
+Registered historical S1, crypto S2/S3, S4-S6; separate HIP-3 S2/S3 forward specs and forward S7/S8.
+Named historical_availability_assumption in every result; data-derived starts, run-now ends, hourly/5-minute S5 distinction.
+Numeric thresholds unchanged; source/entry contracts, period validation, preregistration docs and changelog amended before testing outcomes.
+Checks: 372 offline tests pass (timeout 600); 16 new registration cases, 26 focused tests pass; ruff clean.
+No deviations, dependencies, outcome reads, backtests, network or production writes; reviewer recomputes hash at commit.
+Scratch directories removed; existing step 5a work preserved and all changes uncommitted.
+
+### 2026-12-07 — step 5a review fix: per-lookup costs
+Removed the unused loader backtest flag; only an unmeasured requested cost blocks a backtest.
+Updated two tests for valid measured-cost hash changes, base/HIP-3 formulas and equity/Binance refusal; corrected docs.
+Checks: 372 offline tests passed (timeout 600, isolated /tmp basetemp); Ruff clean.
+No plan deviations or dependencies; costs/setups YAML and CHANGELOG untouched; existing work preserved uncommitted.
+Scratch directory removed; no network, production writes or services touched.

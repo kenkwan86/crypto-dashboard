@@ -237,6 +237,20 @@ def parity_v1_cmd(
     raise typer.Exit(code)
 
 
+costs_app = typer.Typer(help="Observe book costs without running setup tests.")
+app.add_typer(costs_app, name="costs")
+
+
+@costs_app.command("sample")
+def costs_sample_cmd(markets: int = typer.Option(5, '--markets', min=1)) -> None:
+    """Sample the top N fresh-OI Hyperliquid markets per asset class."""
+    from datetime import UTC, datetime
+
+    from cdash.setups.costs import sample
+
+    raise typer.Exit(sample(data_paths(), datetime.now(UTC), markets=markets, emit=typer.echo))
+
+
 if __name__ == "__main__":
     app()
 

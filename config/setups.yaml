@@ -1,0 +1,690 @@
+version: 1
+registered_on: '2026-12-07'
+point_in_time: 'Every data choice takes now. Use only observations, universe membership and wallet ranks
+  available by trigger time; no later revisions. Require complete prior windows and reject gaps, stale
+  data and unknown availability except the explicitly registered historical_availability_assumption. Venue-native
+  non-revised historical series (Binance/Bybit/Hyperliquid settled funding and its premium, exchange candles,
+  Coinalyze hourly/daily aggregates, Binance OI history, Deribit DVOL, HUD daily closes) are available
+  at observation timestamp plus one native interval: one hour for hourly rows, one day for daily rows;
+  settled funding and its premium are available at settlement time. v1-collected live snapshots without
+  ingested_at are available one hour after ts. Actual recorded availability applies otherwise. Every result
+  must name historical_availability_assumption as a limitation: assumed publication lag is not verified
+  ingestion time.'
+reporting:
+- hit rate
+- base rate
+- median outcome
+- p25 outcome
+- p75 outcome
+- independent event count
+- time span and sources
+- costs and setups_hash
+- secondary horizons reported only
+- actual test start and run now; mode and primary spec
+- historical_availability_assumption limitation in every result
+change_policy: Every methodological change gets a CHANGELOG entry and a new hash; restart the live record.
+  Persist setups_hash with every future test result and alert.
+setups:
+- id: S1
+  name: Cascade exhaustion
+  hypothesis: Following a liquidation cascade, trade against the preceding hourly price move for a positive
+    net return over twenty-four hours.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    venues:
+    - hl
+    - binance
+    - bybit
+    exclusions:
+    - Daily liquidation rows; inferred HIP-3 liquidations; changing OI source; zero price move; missing
+      history
+  trigger:
+    formula: z(hourly long_usd + short_usd, prior 30d same source) >= liquidation_z AND 100*(OI_t/OI_t_minus_1h-1)
+      <= -oi_drop_pct; direction = -sign(hourly price return); reject zero return.
+    thresholds:
+      liquidation_z:
+        value: 3
+        unit: standard deviations
+        why: Plan cascade definition.
+      oi_drop_pct:
+        value: 5
+        unit: percent over 1h
+        why: A material deleveraging move, fixed before outcomes.
+    history: Prior 30 days, excluding trigger; require complete hourly observations.
+  primary_horizon: 24h
+  outcome: Direction times entry-to-24h price return in bp minus round-trip bp; hit means positive. Historical prices are Binance 1h candle closes; forward prices are mark snapshots.
+  entry_rule: First available price observation strictly after trigger time from the registered data source;
+    never the trigger price. Historical hourly tests use candles; forward tests use snapshots.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id001
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id001
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  data_sources: Hourly Coinalyze liquidations; hourly Binance OI, else named Coinalyze aggregate fallback;
+    one OI source per coin through time, never splice sources; Binance 1h candles. Crypto only.
+- id: S2
+  name: Funding squeeze
+  hypothesis: Trade against the funding-paying side for a positive net return over twenty-four hours.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    - index
+    - equity
+    - commodity
+    - fx
+    - pre_ipo
+    venues:
+    - hl
+    - binance
+    exclusions:
+    - Missing point-in-time membership, required history or cost measurements
+  trigger:
+    formula: Funding hourly-rate percentile <= tail_pct OR >= 100-tail_pct continuously for persistence_h;
+      AND abs(funding-baseline) >= baseline_multiple*abs(baseline); AND OI_t > OI_t_minus_6h; AND abs(24h
+      return) < median(abs(prior daily 24h returns)); direction = -sign(funding).
+    thresholds:
+      tail_pct:
+        value: 5
+        unit: percentile
+        why: Plan tails.
+      persistence_h:
+        value: 6
+        unit: hours
+        why: Plan persistence.
+      baseline_multiple:
+        value: 3
+        unit: multiple
+        why: Plan excludes pinned funding.
+      hip3_baseline:
+        value: 6.25e-06
+        unit: rate/hour
+        why: Verified docs/hl-api-facts.md.
+      crypto_baseline:
+        value: 1.25e-05
+        unit: rate/hour
+        why: 'Venue default rates: Binance 0.01%/8h and HL 0.00125%/h both normalize to 0.0000125/hour;
+          not estimated from outcomes.'
+    history: 'Prior 30 complete days. Both primary specs require six hours of continuous qualifying funding
+      and the baseline-distance filter. Crypto uses hourly funding and hourly OI; HIP-3 uses every 5-minute
+      snapshot across six hours. Normalize native funding intervals per hour; settled rates remain known
+      until the next settlement, never backdated. Crypto baselines: Binance 0.01%/8h; HL 0.00125%/h. HIP-3
+      uses hip3_baseline. OI source fixed.'
+  primary_horizon: 24h
+  outcome: Direction times entry-to-24h price return in bp minus round-trip bp; hit means positive. Historical prices are Binance 1h candle closes; forward prices are mark snapshots.
+  entry_rule: First available price observation strictly after trigger time from the registered data source;
+    never the trigger price. Historical hourly tests use candles; forward tests use snapshots.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id002
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id002
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  primary_specs:
+  - name: crypto
+    test_period:
+      mode: historical
+      start: null
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+    status: incubating
+    data_sources: Hourly funding history normalized per hour, hourly OI history and Binance 1h candles.
+      Binance OI, else named Coinalyze aggregate fallback; one source per coin through time.
+    why: Stored crypto history supports the registered lookback; grade separately from HIP-3.
+  - name: hip3
+    test_period:
+      mode: forward
+      start: '2026-12-07'
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+    status: incubating
+    data_sources: HIP-3 5-minute snapshots from 2026-12-07; no earlier OI history.
+    why: HIP-3 OI cannot be backfilled; grade forward with the same thresholds and horizon.
+- id: S3
+  name: Quiet build
+  hypothesis: After quiet OI growth, twenty-four-hour realized volatility exceeds trailing seven-day realized
+    volatility.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    - index
+    - equity
+    - commodity
+    - fx
+    - pre_ipo
+    venues:
+    - hl
+    - binance
+    exclusions:
+    - Listed under 30 days or unknown listing age
+    - Missing or mixed-source OI
+    - Missing hourly closes
+  trigger:
+    formula: 100*(OI_t/OI_t_minus_24h-1) >= oi_rise_pct AND abs(100*(price_t/price_t_minus_24h-1)) <=
+      price_change_pct AND listing_age_days >= minimum_listing_days.
+    thresholds:
+      oi_rise_pct:
+        value: 10
+        unit: percent over 24h
+        why: Material positioning build.
+      price_change_pct:
+        value: 2
+        unit: percent over 24h
+        why: Small absolute move relative to material OI growth.
+      minimum_listing_days:
+        value: 30
+        unit: days
+        why: Plan excludes new listings.
+    history: Prior 30 days, excluding trigger; require complete hourly observations.
+  primary_horizon: 24h
+  outcome: 'Forward 24h hourly-log-return RMS minus trailing 7d hourly-log-return RMS, both scaled by
+    sqrt(24); hit means positive. Volatility measure, not a tradable return: report fees separately, do
+    not subtract bp costs from volatility. Compare same measure at unconditional and randomly signed triggers.'
+  entry_rule: First available price observation strictly after trigger time from the registered data source;
+    never the trigger price. Historical hourly tests use candles; forward tests use snapshots.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id003
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id003
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  primary_specs:
+  - name: crypto
+    test_period:
+      mode: historical
+      start: null
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+    status: incubating
+    data_sources: Hourly OI history and Binance 1h candles. Binance OI, else named Coinalyze aggregate
+      fallback; one source per coin through time.
+    why: Stored crypto history supports the registered lookback; grade separately from HIP-3.
+  - name: hip3
+    test_period:
+      mode: forward
+      start: '2026-12-07'
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+    status: incubating
+    data_sources: HIP-3 5-minute snapshots from 2026-12-07; no earlier OI history.
+    why: HIP-3 OI cannot be backfilled; grade forward with the same thresholds and horizon.
+- id: S4
+  name: Weekend gap
+  hypothesis: Follow the Friday-close to Monday-morning perp gap to predict the sign of Monday cash close-to-close
+    return.
+  universe:
+    asset_classes:
+    - equity
+    venues: &id005
+    - hl
+    exclusions:
+    - Indices
+    - Commodities
+    - ETFs
+    - Non-US stocks
+    - Pre-IPO
+    - Unmapped HUD daily close
+    - Holiday Friday or Monday without a cash session
+    - No NYSE calendar or unknown listing date
+  trigger:
+    formula: 'At Monday 09:00 America/New_York: gap = latest_available_HL_hourly_candle_close / last Friday
+      cash_close - 1; abs(gap)*100 >= minimum_gap_pct; direction = sign(gap).'
+    thresholds:
+      minimum_gap_pct:
+        value: 0.5
+        unit: percent
+        why: Avoid classifying negligible weekend gaps.
+    history: Require observed Friday cash close available by Monday 09:00 New York. Daily cash closes
+      only; never substitute off-hours oracle. Use the last hourly candle available by Monday 09:00 under
+      point_in_time; never an unfinished candle or a later close. Eligible from listing once required
+      inputs exist.
+  primary_horizon: Monday cash close
+  outcome: Direction times (Monday cash_close / Friday cash_close - 1) in bp minus perp round-trip bp;
+    hit means positive. This is a cash-direction prediction score, not an executable return from Monday
+    entry; report that distinction.
+  entry_rule: First available price observation strictly after trigger time from the registered data source;
+    never the trigger price. Historical hourly tests use candles; forward tests use snapshots.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id004
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id004
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 24h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  data_sources: 'HIP-3 single stocks from each listing: HL backfilled 1h candles and HUD Friday/Monday
+    daily cash closes. Require an NYSE calendar and mapped cash reference.'
+- id: S5
+  name: Premium stretch
+  hypothesis: Fade a positive cash-hours premium stretch for a narrowing premium over one day.
+  universe:
+    asset_classes:
+    - equity
+    - index
+    venues: *id005
+    exclusions:
+    - No verified NYSE cash session or missing fundingHistory premium
+    - Off-hours oracle follows live prices and is not a cash reference
+    - Pre-IPO
+  trigger:
+    formula: 'During NYSE cash session: premium = hourly HL fundingHistory premium sample; premium > prior_30d_cash_hours_p95
+      AND premium > 0. Forward 5-minute version uses mark/oracle-1 with the same thresholds.'
+    thresholds:
+      percentile:
+        value: 95
+        unit: percentile
+        why: Plan own-market band.
+      lookback_days:
+        value: 30
+        unit: days
+        why: Plan reference window.
+    history: Prior 30 calendar days of available cash-hours premiums, excluding trigger; require at least
+      20 completed cash sessions.
+  primary_horizon: 24h
+  outcome: (Premium at first post-trigger premium observation of the same version minus premium 24h later)
+    in bp minus round-trip bp; hit means positive. Require both endpoints during cash sessions; otherwise
+    ungradable, no substituted horizon.
+  entry_rule: First available hourly fundingHistory premium strictly after trigger time for history; first
+    5-minute mark/oracle snapshot strictly after trigger time for forward grading. Never mix the two versions.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id006
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id006
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  data_sources: Historical HIP-3 index/equity hourly fundingHistory premium stored by the funding backfill,
+    during NYSE cash hours. This is the venue premium sample, not 5-minute mark/oracle. The 5-minute mark/oracle
+    version is graded forward separately.
+  forward_version: Grade 5-minute mark/oracle snapshots forward from 2026-12-07 plus full lookback, separately
+    from hourly historical venue premium samples; end at run now. Same thresholds, horizon, benchmarks
+    and costs; report version.
+- id: S6
+  name: Cross-venue carry
+  hypothesis: Receive the richer funding rate and pay the cheaper rate for positive net carry over seventy-two
+    hours.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    venues:
+    - hl
+    - binance
+    exclusions:
+    - No matching underlying on both venues
+    - Missing settlements or measured two-venue costs
+  trigger:
+    formula: gap = HL_hourly_rate - Binance_hourly_rate; abs(gap)*carry_hours*10000 > HL_round_trip_bp
+      + Binance_round_trip_bp; short richer funding venue and long cheaper venue.
+    thresholds:
+      carry_hours:
+        value: 72
+        unit: hours
+        why: Plan primary carry horizon.
+    history: Require simultaneously available rates, normalized by native interval; trigger projection
+      holds current rate constant only to define entry, never to fabricate realized carry.
+  primary_horizon: 72h
+  outcome: Sum actual settled hourly-equivalent funding received minus paid over 72h in bp, minus BOTH
+    venues round-trip costs on equal notional legs; hit means positive. Report price-basis PnL separately,
+    never as primary carry.
+  entry_rule: First funding observation strictly after trigger time; count only subsequent realized settlements
+    on both venues over the registered horizon.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id007
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id007
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: historical
+    start: null
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 24h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  data_sources: Historical settled HL and Binance funding for the same normalized base; eligible only
+    where both exist and are available by trigger time.
+- id: S7
+  name: Follow the best wallets
+  hypothesis: Follow observed wallet consensus for a positive net return over twenty-four hours.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    - index
+    - equity
+    - commodity
+    - fx
+    - pre_ipo
+    venues: *id005
+    exclusions:
+    - Events at or before rank time t
+    - Wallets not in the as-of followed set
+    - Unknown first_seen_at
+    - Missing mark snapshots
+  trigger:
+    formula: In rolling window_h, sum signed open/add notional per market across followed wallets; abs(net
+      notional) >= threshold_usd and count(distinct wallets with net open/add in consensus direction)
+      >= k_wallets. Trims/closes excluded; flips contribute only newly opened residual. Direction = sign(net
+      notional). Use segment primary thresholds.
+    thresholds:
+      window_h:
+        value: 4
+        unit: hours
+        why: Plan consensus window.
+      threshold_usd:
+        value: 100000
+        unit: USD
+        why: Material aggregate flow, twenty times the example minimum print.
+      k_wallets:
+        value: 3
+        unit: wallets
+        why: Requires agreement beyond a pair; wallets are not assumed independent people.
+    history: Prior 30 days, excluding trigger; require complete hourly observations.
+  primary_horizon: 24h
+  outcome: Consensus direction times first-seen entry-to-24h mark return in bp minus round-trip cost;
+    hit means positive.
+  entry_rule: First 5-minute mark snapshot strictly after consensus first_seen_at (the first observation
+    when the consensus qualifies), never wallet fill price. Window includes only prints already seen;
+    exit at entry + 24h snapshot; missing endpoints are ungradable.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id008
+  - same_market_unconditional
+  - random_direction
+  - control_cohort
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id008
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: forward
+    start: '2026-12-07'
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
+  control_cohort: 25 random directional wallets per segment outside followed set, redrawn monthly with
+    seed 20261207 and membership frozen as of draw time. Apply identical consensus thresholds, copy lag,
+    clustering and costs. Rank on days t-30 through t; count only events after t. Report weekly/monthly
+    top-50 persistence and actual covered span.
+  segments:
+  - name: crypto
+    primary_horizon: 24h
+    threshold_usd: 100000
+    k_wallets: 3
+    why: Same fixed threshold in both segments avoids tuning; sparse segments stay incubating.
+    test_period:
+      mode: forward
+      start: '2026-12-07'
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+  - name: equity_macro
+    primary_horizon: 24h
+    threshold_usd: 100000
+    k_wallets: 3
+    why: Same fixed threshold in both segments avoids tuning; sparse segments stay incubating.
+    test_period:
+      mode: forward
+      start: '2026-12-07'
+      end: now
+      availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+        its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+        point_in_time and report historical_availability_assumption; missing history stays incubating.
+- id: S8
+  name: OI cap
+  hypothesis: A positive premium distortion observed at the OI cap narrows within twenty-four hours after
+    capacity becomes available.
+  universe:
+    asset_classes:
+    - crypto_major
+    - crypto_alt
+    - index
+    - equity
+    - commodity
+    - fx
+    - pre_ipo
+    venues: *id005
+    exclusions:
+    - Missing cap flag
+    - Missing oracle
+    - HIP-3 outside verified cash hours
+  trigger:
+    formula: at_oi_cap is true AND premium*10000 >= premium_bp; primary distortion is positive mark/oracle
+      premium. Funding distortion is reported only.
+    thresholds:
+      premium_bp:
+        value: 10
+        unit: bp
+        why: Nontrivial premium before fees; fixed without outcomes.
+    history: Point-in-time cap and premium snapshots; HIP-3 OI starts 2026-12-07. Require valid cash-hours
+      endpoints for HIP-3 oracle comparisons; gaps are ungradable.
+  primary_horizon: 24h
+  outcome: If below cap at entry + 24h, (entry premium minus 24h premium) in bp minus round-trip bp; if
+    still capped, primary score is zero minus round-trip bp (a miss). Never select only cap releases.
+    Hit means positive. Funding deviation is secondary only.
+  entry_rule: First snapshot strictly after trigger time; never the trigger price.
+  event_clustering: Overlapping horizon windows in one market form one event; triggers across markets
+    in the same UTC hour form one event. Take transitive connected components; average market outcomes
+    within each event with equal weights. Resampling unit is the independent event.
+  benchmarks: &id009
+  - same_market_unconditional
+  - random_direction
+  minimum_independent_events: 30
+  pass_rule:
+    comparisons: *id009
+    test: One-sided paired event-level sign-flip permutation test on mean outcome advantage, enumerated
+      when feasible, otherwise 100000 draws with seed 20261207; require p < alpha against every benchmark.
+      Compare hit rate with unconditional base rate on identical eligible markets and horizons.
+    alternative: greater
+    alpha: 0.05
+    independent_events_only: true
+    hit_rate_above_base_rate: true
+    after_costs: true
+    secondary_horizons_reported_only: true
+  test_period:
+    mode: forward
+    start: '2026-12-07'
+    end: now
+    availability_rule: Compute and report actual start from stored data as the first eligible evaluation time with
+      its full available lookback, no earlier than start when set; end at the run's supplied now. Apply
+      point_in_time and report historical_availability_assumption; missing history stays incubating.
+  status: incubating
+  secondary_horizons:
+  - 6h
+  - 48h
+  cost_model: config/costs.yaml; refuse unmeasured inputs; use venue and asset class, with HIP-3 deployer
+    fee multiplier. Benchmarks use identical costs.
+  why: 30 independent events is a minimum evidence gate, not a power guarantee. Primary horizon follows
+    plan section 6; secondary horizons cannot rescue failure. Historical eligibility does not confer passing
+    status; missing history stays incubating.
