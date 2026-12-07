@@ -350,7 +350,7 @@ def test_migration_preserves_existing_rows_and_adds_lossless_v1_fields(tmp_path,
             market.run_migrations(conn)
         market.upsert(conn, 'funding', pd.DataFrame([dict(instrument_id='hl:BTC', ts=NOW,
                       rate=.001, kind='settled', interval_h=1)]), ['instrument_id', 'ts'])
-        assert market.run_migrations(conn) == ['0002_v1_sources', '0003_v1_import', '0004_import_merges']
+        assert market.run_migrations(conn) == ['0002_v1_sources', '0003_v1_import', '0004_import_merges', '0005_v1_analytics']
         assert conn.execute('SELECT rate, writer, ingested_at, import_source FROM funding').fetchone() == (.001, None, None, None)
         for table in ('funding', 'market_snapshots', 'candles', 'liquidations', 'options_dvol', 'options_chain'):
             columns = {r[0] for r in conn.execute(f'DESCRIBE {table}').fetchall()}

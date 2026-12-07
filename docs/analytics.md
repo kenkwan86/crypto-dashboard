@@ -90,3 +90,58 @@ capture times cannot be reconstructed and remain explicitly marked.
 Run `python -m unittest discover -s tests -v`. Tests use synthetic parquet and
 mocked services, never production writes or local secret files. CI runs the same
 suite. Real data can be inspected through analytics without credentials.
+
+## v2 DuckDB port (step 2c)
+
+`src/cdash/analytics/` keeps the v1 formulas and context labels. Migration 0005
+adds six `v1_*` views with the v1 schema and separate private provenance views.
+0003 and 0004 were already used by the importer. Main-venue Hyperliquid OI uses
+only observations whose UTC minute is zero; funding comes only from `funding`.
+HIP-3 is excluded. Symbols retain `legacy_symbol`, falling back to `base`.
+The loaders report `import_source` (or `cdash`), unknown legacy ingestion times,
+and zero duplicate counts: the keyed store has already reconciled writer rows.
+
+`read_session(paths, now=...)` binds one read-only UTC transaction and query cache.
+`run(paths, now)` returns the output frames and snapshot facts for parity and
+publication; the CLI prints their row counts with source and as-of time:
+
+```sh
+CDASH_DATA=/tmp/cdash-review .venv/bin/cdash validate
+CDASH_DATA=/tmp/cdash-review .venv/bin/cdash import v1 --source /path/to/frozen-v1
+CDASH_DATA=/tmp/cdash-review .venv/bin/cdash analytics run --as-of 2026-12-07T09:51:00Z
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+The as-of clock is bound at the storage-session boundary; the existing freshness
+parameters remain available. Observation timestamps are cut off at that time;
+this does not reconstruct unavailable historical ingestion times. Current
+membership comes from the latest recorded universe at or before that time.
+Daily membership uses recorded effective times, excluding the importer's
+`universe-history` backup observations (v1 read only `universe_history`). No
+membership record means an empty current universe and unknown historical
+membership, not an inferred universe from every instrument ever observed.
+The standalone regime cache was dropped: no consumer reads it.
+
+Test disposition (original assertions retained in the ported cases):
+
+- `test_funding_daily`: all seven cases; `test_staleness`: all five cases.
+- `test_minor_fixes`: all six funding-kind cases and the whole-row volatility
+  case. Writer fixtures now insert keyed v2 rows; the collector-call case was
+  already ported in step 2a.
+- `test_liquidation_fill`: both quiet-market health/daily-total cases, using
+  synthetic stored hourly rows. Its six source-parser cases belong to step 2a.
+- `test_contracts`: five loader/health/empty-store cases and nine signal cases.
+  Membership/no-backdating is adapted separately to keyed membership writes;
+  duplicate-file count assertions do not apply to DuckDB.
+- Not recopied from `test_contracts`: complete-row duplicate counts, legacy
+  writer-file ordering, and parquet writer provenance/idempotence are importer
+  and writer contracts covered in steps 2a/2b. Catch-up, actual options capture,
+  collector import-without-secrets and collection outcome are source contracts
+  covered in 2a. Briefing file writing/comparison remains for the briefing phase.
+- Added view-schema/read-only checks, HL hourly/source/HIP-3 checks, connection
+  reuse/cache/cutoff checks, empty CLI/date validation, and a populated synthetic
+  run through every requested output. All fixtures write only temporary roots.
+
+The frozen v1 import and analytics CLI completed in a temporary root at as-of
+2026-12-07 09:51 UTC. Numerical v1/v2 parity remains step 2d's gate.

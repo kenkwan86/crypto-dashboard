@@ -153,5 +153,25 @@ def compact_cmd(dry_run: bool = typer.Option(False, "--dry-run")) -> None:
     raise typer.Exit(compact(data_paths(), now=datetime.now(UTC), dry_run=dry_run))
 
 
+analytics_app = typer.Typer(help="Read-only v1 analytics and descriptive context.")
+app.add_typer(analytics_app, name="analytics")
+
+
+@analytics_app.command("run")
+def analytics_run_cmd(as_of: str | None = typer.Option(None, '--as-of')) -> None:
+    from cdash.analytics.data_access import analytics_now
+    from cdash.analytics.run import row_counts, run
+
+    try:
+        now = analytics_now(as_of)
+    except (ValueError, TypeError) as error:
+        raise typer.BadParameter('Use an ISO-8601 timestamp for --as-of') from error
+    paths = data_paths()
+    outputs = run(paths, now)
+    typer.echo(f'Source: {paths.db_path}; as of {now.isoformat()}')
+    for name, count in row_counts(outputs):
+        typer.echo(f'{name}: {count} rows')
+
+
 if __name__ == "__main__":
     app()

@@ -231,3 +231,16 @@ liquidations 179,638, DVOL 99,568, chain 270,142 rows after v1's dedupe; phase-0
 2,308; leaderboard 47,687; 0b activity 78 batches. Re-run idempotent (batches skipped);
 source tree unchanged (md5). Fixed in review: a phase-0 snapshot no longer overwrites v1's
 ccxt Hyperliquid OI at the same hour (column-wise merge, order independent).
+
+### 2026-12-07 — step 2c: DuckDB analytics port
+Built v1 compatibility views, unchanged analytic formulas, shared read-only UTC/as-of sessions and `cdash analytics run`.
+Checks: 231 offline tests pass (41 added/ported); ruff and scoped whitespace checks clean; frozen import plus analytics CLI succeed in /tmp.
+Ported funding_daily, staleness, minor_fixes funding/vol, liquidation_fill health/totals and contracts analytics; added view/session/CLI integration checks.
+Skipped parquet writer/reconciliation and collector-only cases already covered in 2a/2b; briefing writes deferred; exact disposition in docs/analytics.md.
+Deviations: migration 0005 because 0003/0004 exist; dropped unread regime cache; bound legacy clock reads to the run's now for --as-of, without formula changes.
+No dependencies, network, production writes, commits or soak started; numeric parity remains step 2d. Changes uncommitted for review.
+Reviewer 2c: `cdash analytics run` on the imported frozen v1 copy completes in 40 s
+(cross section 81 coins, regime 2,142 days, funding basis 11,318 hours, chain metrics 3,020,
+daily liquidations 71,520). Port diffs against v1 are limited to imports, `now`
+injection (`analytics_now`), the universe source (membership table instead of
+universe.parquet) and the dropped regime cache file.
