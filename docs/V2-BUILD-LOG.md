@@ -307,3 +307,11 @@ Review rounds fixed: a crash building health from import runs, stale v1 instrume
 into current OI, per-coin stages flooding the trust strip, a substring bug mapping the HIP-3
 `cash` venue to "HUD closes", missing reference-venue funding, number formatting. Not
 collected: Binance spot (spot-vs-perp context panel shows "not collected").
+
+### 2026-12-07 — step 3d: web unit and publication under load
+Built cdash-web.service with Tailscale wait/restart, debug-only artifact traces, and sidebar/asset-class HTTP checker.
+Added load/retention, debug opt-in, checker success/failure and web unit checks; every fixture row carries its generation id.
+Checks: 333 offline tests pass (600s timeout); final load/checker rerun 7 passed; ruff clean, including tools/check_pages.py; no TestClient hangs.
+Preserved existing unknown-market 404 behavior, including empty roots; empty sidebar pages return 200 and checker reports unavailable market links.
+No dependencies or other plan deviations; no secrets reads, network, production writes, systemctl or commits.
+Scratch directories removed; service installation, live checker and 24-hour web soak await reviewer deployment.

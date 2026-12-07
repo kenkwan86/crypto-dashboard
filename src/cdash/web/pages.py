@@ -72,6 +72,7 @@ def panel(snapshot, artifact, title, columns=None, *, data=None, note='', chart=
                           'value': value, 'key': ('funding_per_hour' if record.get('metric') == 'funding' else 'oi_change_24h') if key == 'change' else key,
                           'stale': bool(record.get('stale', False)),
                           'stale_chip': ('stale since ' + pd.Timestamp(record['stale_since']).strftime('%H:%M UTC')) if key == 'instrument_id' and pd.notna(record.get('stale_since')) else None,
+                          'asset_class': record.get('asset_class', ''),
                           'numeric': isinstance(value, int | float),
                           'sort': '' if value is None or pd.isna(value) else str(value),
                           'href': '/m/' + quote(str(value), safe='/:') if key == 'instrument_id' and value is not None else None,

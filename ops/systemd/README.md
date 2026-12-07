@@ -49,5 +49,31 @@ and journal, plus the status and backup files under the v2 data root. Restic
 coverage still needs operational verification; these units only create local backups.
 
 The existing `crypto-dashboard-*` v1 units are untouched until phase 6 approval.
-Do not stop, disable, replace or copy over them. Future v2 web units must use
+Do not stop, disable, replace or copy over them. The v2 web unit uses
 port 8502 while v1 continues on port 8501.
+
+## Web service
+
+`cdash-web.service` runs `cdash serve` on the default Tailscale address
+100.91.17.94:8502. It waits up to 60 seconds for a Tailscale IPv4 address,
+then restarts on exit with a five-second delay. Install it after review:
+
+```sh
+cp ops/systemd/cdash-web.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now cdash-web.service
+.venv/bin/python tools/check_pages.py http://100.91.17.94:8502
+```
+
+The checker discovers sidebar links and one published market link per asset class,
+prints HTTP status and elapsed milliseconds, and exits nonzero on failures.
+An empty root has no market links; it reports that detail checks are unavailable.
+No synthetic market is substituted. Record the service start time and confirm
+24 hours of uptime in the build log after deployment; implementation does not
+start this soak.
+
+Request diagnostics are available only with `create_app(debug=True)`:
+`/_debug/generation` reads each artifact and reports its row generation markers.
+Debug responses also include `X-CDash-Generation` for the artifacts that the
+actual page read. Missing markers are empty lists; ordinary production artifacts
+need not carry test markers. The CLI leaves diagnostics disabled.

@@ -1,5 +1,6 @@
 """HUD-style shell. Requests read one immutable serving generation, never market storage."""
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from cdash.paths import DataPaths, data_paths
 from cdash.serving import reader
 
+from .debug import TracedSnapshot
 from .formatting import FILTERS
 from .health import summaries
 from .pages import build_page
@@ -57,7 +59,7 @@ def health_context(snapshot, now):
     return dict(health=health, sources=chips, source_groups=groups, jobs=list(jobs.values()), unclassified=unknown)
 
 
-def create_app(paths: DataPaths | None = None) -> FastAPI:
+def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAPI:
     paths = paths if paths is not None else data_paths()
     app = FastAPI(title='Crypto Dashboard')
     app.state.paths = paths
@@ -72,7 +74,23 @@ def create_app(paths: DataPaths | None = None) -> FastAPI:
         if host not in {'100.91.17.94', 'localhost', '127.0.0.1', 'testserver'} and not host.startswith('kk-vps1'):
             return PlainTextResponse('Invalid host header', status_code=400)
         request.state.snapshot = reader.open_current(paths)
-        return await call_next(request)
+        if debug:
+            request.state.snapshot = TracedSnapshot(request.state.snapshot)
+        response = await call_next(request)
+        if debug:
+            response.headers['X-CDash-Generation'] = json.dumps(request.state.snapshot.report())
+        return response
+
+    if debug:
+        @app.get('/_debug/generation')
+        def generation_debug(request: Request):
+            snapshot = request.state.snapshot
+            for name, entry in snapshot.manifest.get('artifacts', {}).items():
+                if entry['path'].endswith('.parquet'):
+                    snapshot.table(name)
+                else:
+                    snapshot.json(name)
+            return snapshot.report()
 
     app.mount('/static', StaticFiles(directory=HERE / 'static'), name='static')
 

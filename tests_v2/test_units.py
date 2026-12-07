@@ -120,3 +120,17 @@ def test_phase_two_unit_contracts(job, calendar):
     assert timer[('Timer', 'OnCalendar')] == [calendar]
     assert service[('Service', 'ExecStart')] == [f'{WORKTREE}/.venv/bin/cdash {job}']
     assert service[('Service', 'SuccessExitStatus')] == ['0 3 75']
+
+
+def test_web_unit_contract():
+    unit = directives(UNITS / 'cdash-web.service')
+    for key, value in {
+        'Type': 'simple', 'ExecStart': f'{WORKTREE}/.venv/bin/cdash serve',
+        'Restart': 'always', 'RestartSec': '5',
+    }.items():
+        assert unit[('Service', key)] == [value]
+    assert unit[('Install', 'WantedBy')] == ['default.target']
+    assert unit[('Unit', 'After')] == ['network-online.target tailscaled.service']
+    assert unit[('Service', 'ExecStartPre')] == [
+        '/usr/bin/timeout 60 /bin/sh -c \'until [ -n "$(tailscale ip -4 2>/dev/null)" ]; do sleep 1; done\''
+    ]

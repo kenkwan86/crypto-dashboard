@@ -15,7 +15,7 @@
 {% if section.collapsed %}<details><summary>Published observations</summary>{% endif %}
 <div class="tablewrap"><table class="market-table" data-sortable>
 <thead><tr>{% for column in section.columns %}<th scope="col" aria-sort="none"><button type="button">{{ column }}</button></th>{% endfor %}</tr></thead>
-<tbody>{% for row in section.rows %}<tr class="{{ 'stale-observation' if row and row[0].stale else '' }}">{% for cell in row %}<td class="{{ 'numeric' if cell.numeric else '' }}" data-sort="{{ cell.sort }}">{% if cell.href %}<a href="{{ cell.href }}">{{ cell.value|format_cell(cell.key, now) }}</a>{% if cell.stale_chip %} <span class="trust-chip">{{ cell.stale_chip }}</span>{% endif %}{% elif cell.baseline %}<span class="trust-chip">baseline · {{ cell.value|format_cell(cell.key, now) }}</span>{% else %}{{ cell.value|format_cell(cell.key, now) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+<tbody>{% for row in section.rows %}<tr class="{{ 'stale-observation' if row and row[0].stale else '' }}">{% for cell in row %}<td class="{{ 'numeric' if cell.numeric else '' }}" data-sort="{{ cell.sort }}">{% if cell.href %}<a href="{{ cell.href }}" data-asset-class="{{ cell.asset_class }}">{{ cell.value|format_cell(cell.key, now) }}</a>{% if cell.stale_chip %} <span class="trust-chip">{{ cell.stale_chip }}</span>{% endif %}{% elif cell.baseline %}<span class="trust-chip">baseline · {{ cell.value|format_cell(cell.key, now) }}</span>{% else %}{{ cell.value|format_cell(cell.key, now) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 <p class="stamp">showing {{ section.shown }} of {{ section.total }}</p>
 {% if section.collapsed %}</details>{% endif %}
