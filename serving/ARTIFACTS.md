@@ -260,3 +260,31 @@ weights. `cdash wallets budget-report --since <timezone-aware timestamp>` reads 
 minutes in `logs/hl-budget.log` plus the current shared minute and reports peak rolling
 weight and per-part totals. Old log lines without parts remain valid. HTTP 429 cooldowns
 are shared by every priority. No new network calls are introduced by reporting.
+
+### Wallet pages (step 4e)
+
+`wallet_rankings` (history, score/hourly/daily publication) contains the latest score
+batch per segment: address, both ranks, class, covered_from/to, followed/control,
+pinned, ceiling_hit, underwater and scalar PnL, win rate, profit factor, drawdown,
+Sharpe and closed-trip metrics. `rank_persistence` (history) selects the latest
+measurable seven-day and monthly cohorts per segment, otherwise the latest unmeasured week cohort;
+its date is the cohort start, not the publication date. Both include source/as_of.
+
+`wallet_profiles` (intraday) has one row per followed, pinned or top-200 wallet in
+either ranking: address, source/as_of, JSON daily/trips/positions/prints/markets.
+Daily contains up to 400 wallet_daily observations, trips the newest 100, prints
+the newest 100; open positions use latest observations per instrument as of cutoff.
+Markets include all stored trips/prints at cutoff and current open positions.
+The daily equity chart shows observed account value, not inferred returns; deposits
+can change it. Missing account marks remain holes. Score-derived content only changes
+when a scoring job writes it; intraday profiles refresh positions and prints on ticks.
+
+Consumers: `/wallets`, `/wallet/{address}`, `/flow`, `/consensus`; consensus, prints_feed,
+flow and liquidation_bands retain the step 4d contracts. Flow displays the UTC session
+date at the generation cutoff, with no fallback to an older day. Home uses five changes and
+five opening prints per segment; market detail filters positioning by instrument.
+Wallet tables show at most 30 rows with shown/total counts; the profile chart/table
+shows 60 recent daily rows. Rankings are side by side on wide screens. Personal labels
+and pins are read/written only in app.db; POSTs require an exact same-origin Origin.
+Addresses are shortened in displayed table text; full addresses appear in profile
+headers and navigation/form URLs. No external identity labels are used.

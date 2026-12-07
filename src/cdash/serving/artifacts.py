@@ -29,7 +29,7 @@ LIMITATIONS = ('Descriptive only, not a sizing rule. Prior-history quintiles nee
 BUCKET = """CASE WHEN asset_class = 'crypto' THEN
     CASE WHEN base IN ('BTC','ETH','SOL','HYPE') THEN 'crypto majors' ELSE 'crypto alts' END
     ELSE coalesce(asset_class, 'unclassified') END"""
-HISTORY = ('crypto_cross_section', 'regime', 'regime_returns', 'liquidations_daily',
+HISTORY = ('wallet_rankings', 'rank_persistence', 'crypto_cross_section', 'regime', 'regime_returns', 'liquidations_daily',
            'flush_events', 'flush_after_effects', 'top_flush_now', 'oi_history_hourly', 'funding_history_hourly',
            'options_metrics', 'lab_regime_buckets', 'market_detail_series')
 
@@ -184,6 +184,12 @@ def build(conn, paths, now, run_id, stages, *, history=False):
     from cdash.wallets.aggregate import build as wallet_artifacts
     for name, frame in wallet_artifacts(conn, now).items():
         add(name, frame, source='hyperliquid:wallet observations')
+    from cdash.serving.wallets import build as profile_artifacts
+    rankings, persistence, profiles = profile_artifacts(conn, paths, now)
+    add('wallet_profiles', profiles, source='Hyperliquid / stored wallet observations')
+    if history or run_id.startswith('wallets-score:'):
+        add('wallet_rankings', rankings, 'history', 'Hyperliquid / wallet_scores')
+        add('rank_persistence', persistence, 'history', 'wallet_rank_persistence')
     latest = conn.execute(f"""
         SELECT s.*, i.* EXCLUDE (instrument_id), {BUCKET} AS bucket
         FROM market_snapshots s LEFT JOIN instruments i USING (instrument_id)

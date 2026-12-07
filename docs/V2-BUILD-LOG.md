@@ -378,3 +378,11 @@ Synchronized initial reads and final checks preserve all existing HTTP, generati
 Checks: load test passed three consecutive runs; full offline suite 441 passed; Ruff clean.
 No new tests; strengthened the existing regression. No plan deviations or dependencies; existing step 4d work preserved.
 All scratch data used .scratch/4d-fix (including TMPDIR) and was removed; changes remain uncommitted.
+
+### 2026-12-07 — step 4e: wallet pages and panels
+Built ranking/persistence/profile artifacts, four wallet routes, Home and market positioning panels, and same-origin label/pin forms in app.db.
+Latest measurable week/month cohorts are selected independently; current-day Flow has no older-day fallback; addresses are shortened outside profile headers.
+Checks: 451 offline tests pass (10 new cases); Ruff and scoped whitespace checks clean; generated/empty routes, 500 KB budgets and publication under load pass.
+Tests cover filters, privacy, unknown-wallet 404, app.db round trips, CSRF, profile cutoff/selection, persistence and DuckDB-free web imports.
+No plan deviations or dependencies; existing scorer pin reads reused. No live calls, production writes, service changes or commits; no soak started.
+All scratch data used .scratch/4e with one reused pytest basetemp and was removed; ready for reviewer checks and commit.

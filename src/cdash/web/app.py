@@ -7,14 +7,16 @@ from pathlib import Path
 import pandas as pd
 import plotly
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.gzip import GZipMiddleware
 
 from cdash.paths import DataPaths, data_paths
 from cdash.serving import reader
+from cdash.store import app_db
 
+from . import wallets
 from .debug import TracedSnapshot
 from .formatting import FILTERS
 from .health import summaries
@@ -113,9 +115,18 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
             now=pd.Timestamp(snapshot.as_of) if snapshot.as_of else pd.Timestamp(datetime.now(UTC)),
             instrument=request.path_params.get('instrument'),
         )
+        address = request.path_params.get('address', '').lower()
+        wallet_state = None
+        if route in {'/wallets', '/flow', '/consensus'} or route.startswith('/wallet/'):
+            sections, status = wallets.build(snapshot, '/wallet/' if address else route,
+                now=pd.Timestamp(snapshot.as_of) if snapshot.as_of else now,
+                address=address, filters=request.query_params)
+            if address and status == 200:
+                label, pinned = wallets.personal(paths, address)
+                wallet_state = dict(address=address, label=label, pinned=pinned)
         return templates.TemplateResponse(request=request, name='page.html', status_code=status, context={
             'snapshot': snapshot, 'nav_groups': NAV_GROUPS, 'title': title,
-            'phase': phase, 'sections': sections, 'now': now, **health_context(snapshot, now),
+            'wallet': wallet_state, 'phase': phase, 'sections': sections, 'now': now, **health_context(snapshot, now),
         })
 
     for _, pages in NAV_GROUPS:
@@ -123,4 +134,33 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
             app.add_api_route(route, page, methods=['GET'], name=title)
     app.add_api_route('/m/{instrument:path}', page, methods=['GET'])
     app.add_api_route('/wallet/{address}', page, methods=['GET'])
+
+    @app.post('/wallet/{address}/{action}')
+    async def wallet_edit(request: Request, address: str, action: str):
+        # Require an explicit matching Origin. Missing and opaque origins fail closed.
+        origin = request.headers.get('origin')
+        if origin != str(request.base_url).rstrip('/') or request.headers.get('sec-fetch-site') == 'cross-site':
+            return PlainTextResponse('Same-origin request required', status_code=403)
+        address = address.lower()
+        profiles = wallets.frame(request.state.snapshot, 'wallet_profiles')
+        if wallets.select(profiles, 'address', address).empty or action not in {'label', 'pin'}:
+            return PlainTextResponse('Unknown wallet or action', status_code=404)
+        if len(await request.body()) > 4096:
+            return PlainTextResponse('Form too large', status_code=413)
+        form = await request.form()
+        stamp = datetime.now(UTC).isoformat()
+        with app_db.connect(paths, write=True) as conn:
+            if action == 'label':
+                label = str(form.get('label', '')).strip()
+                if len(label) > 120:
+                    return PlainTextResponse('Label must be at most 120 characters', status_code=422)
+                conn.execute('INSERT INTO wallet_labels VALUES (?, ?, ?) ON CONFLICT(address) '
+                             'DO UPDATE SET label=excluded.label, updated_at=excluded.updated_at',
+                             (address, label, stamp))
+            elif form.get('pinned') == '1':
+                conn.execute('INSERT INTO pinned_wallets VALUES (?, ?) ON CONFLICT DO NOTHING', (address, stamp))
+            else:
+                conn.execute('DELETE FROM pinned_wallets WHERE address=?', (address,))
+        return RedirectResponse('/wallet/' + address, status_code=303)
+
     return app

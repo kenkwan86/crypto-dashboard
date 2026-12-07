@@ -901,3 +901,8 @@ main:not(.market-page) .panel table td.num, main:not(.market-page) .mx td.num { 
 
 /* The cycle question wraps within the panel on phones and beside chat. */
 .cycle-track .ph h2 { white-space: normal; flex: 0 1 auto; }
+
+.wallet-sections { display: flex; flex-wrap: wrap; gap: 12px; }
+.wallet-sections > section { width: 100%; min-width: 0; }
+.wallet-sections > .ranking-panel { width: calc(50% - 6px); }
+@media(max-width: 900px) { .wallet-sections > .ranking-panel { width: 100%; } }

@@ -1,5 +1,6 @@
+<div class="wallet-sections">
 {% for section in sections %}
-<section class="panel market-section">
+<section class="panel market-section {{ "ranking-panel" if section.ranking else "" }}">
 <h2>{{ section.title }}</h2>
 {% if section.note %}<p class="note panel-note">{{ section.note }}</p>{% endif %}
 {% for note in section.component_notes|default([]) %}<p class="note">{{ note }}</p>{% endfor %}
@@ -23,4 +24,5 @@
 {% if section.provenance %}<p class="stamp">Source and time · {{ section.provenance }}. Computation cutoff is not a freshness claim.</p>{% endif %}
 </section>
 {% endfor %}
+</div>
 <script src="/static/tables.js" defer></script>

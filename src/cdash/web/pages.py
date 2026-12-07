@@ -158,6 +158,7 @@ def context_panels():
 
 def build_page(snapshot, route, paths, *, now, instrument=None):
     """now is the captured generation cutoff, never an implicit wall-clock selection."""
+    from .wallets import home, positioning
     latest = frame(snapshot, 'latest_snapshots')
     if 'funding_baseline' in latest:
         latest['funding_status'] = latest.funding_baseline.map(
@@ -185,7 +186,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
                            ('funding_source', 'Funding source')], data=heat)
         heat_panel['market_links'] = True
         add(heat_panel)
-        add(placeholder('Followed wallets', 'Followed wallets arrive in phase 4'))
+        sections.extend(home(snapshot))
         rolling = frame(snapshot, 'liquidations_24h')
         top = rolling.nlargest(10, 'total_usd') if 'total_usd' in rolling else rolling
         cascade = panel(snapshot, 'liquidations_24h', 'Cascade monitor — rolling 24h liquidations', data=top, note=ROLLING_NOTE)
@@ -263,7 +264,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
                 ('move_since_cash_close', 'Off-hours move vs cash close'), ('cash_status', 'Cash reference status'),
                 ('cash_date', 'Cash date'), ('cash_source', 'Cash source'), ('calendar_source', 'Calendar source')],
                 data=data, note='Cash references are completed daily closes, not intraday quotes. Funding baseline is 0.000625% per hour for pinned HIP-3 markets (serving contract).'))
-        add(placeholder('Followed-wallet consensus', 'Followed-wallet consensus arrives in phase 4'))
+        sections.extend(positioning(snapshot))
     elif route == '/m/':
         market = select(latest, 'instrument_id', instrument)
         detail = select(frame(snapshot, 'market_detail_series'), 'instrument_id', instrument)
@@ -296,8 +297,8 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         symbols = market.base.dropna().unique() if 'base' in market else []
         daily = daily.loc[daily.symbol.isin(symbols)] if 'symbol' in daily else daily.iloc[:0]
         add(panel(snapshot, 'liquidations_daily', 'Liquidations (aggregate across exchanges)', data=daily, note=LIQUIDATIONS_NOTE, limit=200))
-        sections.extend(context_panels())
-        add(placeholder('Wallet positions and recent prints', 'Wallet positions and recent prints arrive in phase 4'))
+        sections.extend(context_panels()[:1])
+        sections.extend(positioning(snapshot, instrument if route == '/m/' else None))
         add(placeholder('Setup history', 'Setup history arrives in phase 5'))
     elif route == '/leverage':
         add(panel(snapshot, 'leverage_map', 'OI by asset class', [
@@ -329,7 +330,8 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             else:
                 data = data.iloc[:0]
             add(panel(snapshot, 'latest_snapshots', label + ' leaderboard — OI 24h', MARKET_COLUMNS + [('oi_delta_24h', 'OI change (USD)')], data=data))
-        sections.extend(context_panels())
+        sections.extend(context_panels()[:1])
+        sections.extend(positioning(snapshot, instrument if route == '/m/' else None))
     elif route == '/liquidations':
         add(chart_panel(snapshot, 'liquidations_daily', 'Daily liquidations', [('long_usd', 'Long liquidations'), ('short_usd', 'Short liquidations')], time='day', data=compact_liquidations(frame(snapshot, 'liquidations_daily')), note=LIQUIDATIONS_NOTE + ' Chart sums observed coins by day; coverage varies.'))
         add(panel(snapshot, 'flush_events', 'Flush events — last 48h', note=FLUSH_NOTE))

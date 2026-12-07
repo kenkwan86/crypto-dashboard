@@ -26,6 +26,9 @@ def test_publish_under_load(monkeypatch):
     seed = open_current(paths)
     artifacts = {name: Artifact(entry['kind'], seed.table(name))
                  for name, entry in seed.manifest['artifacts'].items()}
+    artifacts['wallet_profiles'] = Artifact('intraday', pd.DataFrame([dict(
+        address='example', daily='[]', trips='[]', positions='[]', prints='[]', markets='[]',
+        source='synthetic', as_of=NOW)]))
     latest = artifacts['latest_snapshots'].content
     rows = []
     for asset_class in CLASSES:

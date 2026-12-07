@@ -57,7 +57,7 @@ def generation(n=0):
 def test_pages(populated):
     gid = generation() if populated else None
     with client_for(create_app()) as client:
-        for route in [p for _, pages in NAV_GROUPS for _, p in pages] + ['/wallet/abc']:
+        for route in [p for _, pages in NAV_GROUPS for _, p in pages]:
             response = client.get(route)
             assert response.status_code == 200
             assert 'Source freshness' in response.text
@@ -70,7 +70,7 @@ def test_pages(populated):
             assert 'hl:UNKNOWN' in health and 'failed' in health
             assert '&lt;script&gt;failed&lt;/script&gt;' in health
             assert 'Run timings: <span title="not available:' in health
-        assert 'Arrives in phase 4' in client.get('/wallets').text
+        assert 'ranking is noise' in client.get('/wallets').text
         assert 'Arrives in phase 5' in client.get('/setups').text
     assert not data_paths().db_path.exists()
     assert not data_paths().app_db.exists()

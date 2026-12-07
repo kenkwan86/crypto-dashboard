@@ -78,7 +78,7 @@ def test_market_routes(has_data):
         detail = client.get('/m/hl:BTC')
         assert detail.status_code == (200 if has_data else 404)
         if has_data:
-            for label in ['Price history', 'OI history', 'Funding history', 'Premium history', 'recent prints', 'Setup history']:
+            for label in ['Price history', 'OI history', 'Funding history', 'Premium history', 'Recent followed-wallet prints', 'Setup history']:
                 assert label in detail.text
             tradfi = client.get('/tradfi').text
             assert 'pinned at baseline' in tradfi and 'HUD synthetic' in tradfi
