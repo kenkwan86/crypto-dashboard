@@ -23,7 +23,6 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 for _name, _phase in {
     "collect": 2, "daily": 2, "weekly": 5, "setups": 5,
     "brief": 5, "universe": 2, "serve": 3, "backfill": 2, "import": 2,
-    "backup": 1, "compact": 1,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
@@ -81,6 +80,26 @@ def paths_cmd() -> None:
     result = {name: str(getattr(paths, name)) for name in names}
     result["job_lock"] = str(paths.locks / "<job>.lock")
     typer.echo(json.dumps(result, indent=2))
+
+
+@app.command("backup")
+def backup_cmd() -> None:
+    """Verify backups of market and app state and keep the newest seven."""
+    from datetime import UTC, datetime
+
+    from cdash.ops.backup import backup
+
+    raise typer.Exit(backup(data_paths(), now=datetime.now(UTC)))
+
+
+@app.command("compact")
+def compact_cmd(dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    """Apply wallet retention and reclaim space, or preview deleted row counts."""
+    from datetime import UTC, datetime
+
+    from cdash.ops.compact import compact
+
+    raise typer.Exit(compact(data_paths(), now=datetime.now(UTC), dry_run=dry_run))
 
 
 if __name__ == "__main__":

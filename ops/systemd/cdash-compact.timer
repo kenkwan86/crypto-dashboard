@@ -1,0 +1,9 @@
+[Unit]
+Description=Crypto Dashboard v2 compact schedule
+
+[Timer]
+OnCalendar=*-*-01 04:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

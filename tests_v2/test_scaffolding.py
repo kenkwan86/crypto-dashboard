@@ -130,7 +130,7 @@ def test_socket_guard(family):
 STUBS = {
     "collect": 2, "daily": 2, "weekly": 5, "setups": 5, "brief": 5,
     "wallets stream": 4, "wallets score": 4, "universe": 2, "serve": 3,
-    "backfill": 2, "import": 2, "backup": 1, "compact": 1,
+    "backfill": 2, "import": 2,
 }
 
 

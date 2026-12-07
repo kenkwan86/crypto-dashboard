@@ -148,3 +148,18 @@ Reviewer 1d: two live ticks into a scratch root published two generations; `curr
 symlink swapped; 577-row `latest_snapshots`, `snapshots_48h`, `health`. Note for phase 3:
 the reader loads every artifact of a generation per open; cache by generation id in the
 web app once history artifacts grow.
+
+### 2026-12-07 — phase 1e: backup and compact
+Built verified DuckDB/SQLite backups, seven-copy retention, locked compaction and both timer units.
+Retention uses UTC cutoffs, calendar years, trip close time and first position per wallet/market/hour.
+Compaction verifies every table and keeps the original file until the next successful compact.
+Safety refinement: retention runs on a private copy before rewriting; failures preserve live rows (extra temporary disk).
+Checks: 99 offline tests pass (13 new; two obsolete stub cases removed); ruff clean; tmp-root CLI validate/backup/dry-run/compact/validate pass.
+No dependencies, live calls, production writes, service changes or soak started; restic coverage remains for operational verification.
+
+### 2026-12-07 — phase 1e review fixes
+Backup now opens SQLite normally for WAL sidecar recovery and initializes missing app state through app_db.
+Backup/compact failures include 200-character messages for database, filesystem and value errors only.
+Added 12 regression cases for closed WAL state, missing app state and bounded/class-only diagnostics.
+Checks: `.venv/bin/python -m pytest -q`: 111 passed; `.venv/bin/ruff check .`: clean.
+No plan deviations, dependencies, live calls or production writes; existing work preserved and uncommitted.
