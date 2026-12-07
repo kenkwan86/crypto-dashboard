@@ -1,0 +1,1 @@
+"""Frozen-input parity gates."""

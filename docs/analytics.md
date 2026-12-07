@@ -97,6 +97,12 @@ suite. Real data can be inspected through analytics without credentials.
 adds six `v1_*` views with the v1 schema and separate private provenance views.
 0003 and 0004 were already used by the importer. Main-venue Hyperliquid OI uses
 only observations whose UTC minute is zero; funding comes only from `funding`.
+Migration 0007 limits HL rows to v1's own OI/funding imports (including merged
+contributors), or native rows whose instrument has any recorded universe membership.
+Phase-0-only imports remain available in the native store, outside these views.
+Migration 0008 records reconciled options input order and restores it on reads:
+the unchanged ATM formula can choose different IVs for equal-distance call/put ties
+if a keyed write or join rearranges rows. Reimport populates order on existing imports.
 HIP-3 is excluded. Symbols retain `legacy_symbol`, falling back to `base`.
 The loaders report `import_source` (or `cdash`), unknown legacy ingestion times,
 and zero duplicate counts: the keyed store has already reconciled writer rows.
@@ -145,3 +151,18 @@ Test disposition (original assertions retained in the ported cases):
 
 The frozen v1 import and analytics CLI completed in a temporary root at as-of
 2026-12-07 09:51 UTC. Numerical v1/v2 parity remains step 2d's gate.
+
+### Frozen parity (step 2d)
+
+`cdash parity v1 --v1-data /path/to/frozen-copy --as-of 2026-12-07T09:00:00Z
+--report /tmp/report.md` imports into a fresh temporary root and compares every
+output in `compute_outputs`, including nested snapshot facts. It rejects the live
+v1 data path and aliases. No source files or live stores are written.
+The frozen copy supplies all latest-data inputs on both sides; as-of binds clocks
+and date labels. Normal analytics runs still filter observations at as-of.
+Migration 0006 preserves the undated current v1 universe separately from membership
+history, until superseded by a newer native universe observation.
+Floats use relative 1e-9 or absolute 1e-12 tolerance, counts are exact, and NaNs match.
+The exact scalar exceptions in `config/parity_known_differences.yaml` retain known
+results in the report: keyed v2 storage cannot reproduce counts of superseded copies
+in v1 writer files. Any other mismatch makes the command exit nonzero.

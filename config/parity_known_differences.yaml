@@ -1,0 +1,14 @@
+# Exact scalar output.column exceptions; no wildcard exclusions.
+snapshot.health.ohlcv.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.health.funding.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.health.open_interest.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.health.liquidations.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.health.options_dvol.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.health.options_chain.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.ohlcv.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.funding.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.open_interest.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.liquidations.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.options_dvol.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot_facts.data_quality.options_chain.duplicate_rows.value: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained.
+snapshot.coverage.duplicate_rows: v2 stores one row per key; superseded duplicate copies in v1 writer files are not retained (per-symbol form of the health counts above).

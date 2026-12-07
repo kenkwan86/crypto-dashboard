@@ -244,3 +244,25 @@ Reviewer 2c: `cdash analytics run` on the imported frozen v1 copy completes in 4
 daily liquidations 71,520). Port diffs against v1 are limited to imports, `now`
 injection (`analytics_now`), the universe source (membership table instead of
 universe.parquet) and the dropped regime cache file.
+
+### 2026-12-07 — step 2d: frozen parity (one exception awaiting approval)
+Built parity CLI/reporting, current-universe import, HL compatibility scope and persisted options reconciliation order; v1 formulas unchanged.
+ETH ATM mismatch was an equal-distance call/put tie reordered by storage/join, not timestamp loss or different deduplication; all 3,020 chain outputs now pass.
+Frozen source v1-frozen-20261207 at 2026-12-07T09:00Z: 131 outputs pass, 12 known, 1 fail; coverage has 655 matching rows and all fields except duplicate_rows match exactly.
+Known list: snapshot.health.{funding,liquidations,ohlcv,open_interest,options_chain,options_dvol}.duplicate_rows and snapshot_facts.data_quality.{funding,liquidations,ohlcv,open_interest,options_chain,options_dvol}.duplicate_rows.
+Remaining failure: snapshot.coverage.duplicate_rows (510 rows); same discarded-copy count, but outside the user's exact exception list; requested approval to add that one column before rerunning.
+Checks: 240 offline tests pass; ruff and scoped whitespace checks clean; added scope, merged/native provenance, ATM-order/reimport and exact-exception regressions.
+Report: /tmp/report-v1-2026-12-07.md (sandbox cannot write requested data-root destination); no other deviations, dependencies, live writes or commits; step 2d remains incomplete pending exception approval.
+
+### 2026-12-07 — phase 2 parity check (reviewer)
+
+`cdash parity v1 --v1-data /home/kk/data/crypto-dashboard/parity/v1-frozen-20261207 --as-of
+2026-12-07T09:00:00+00:00` exits 0. Report: `/home/kk/data/crypto-dashboard/parity/report-v1-2026-12-07.md`.
+144 outputs: 131 pass exactly within rel 1e-9 / abs 1e-12 with identical row counts
+(regime, cross section, crowding, funding basis, flush, liquidations, options chain
+metrics and DVOL, regime returns, snapshot facts); 13 known differences, all the same
+column: `duplicate_rows` (v1 counts superseded copies across writer files; v2 stores one
+row per key, so it cannot reproduce them). Listed in `config/parity_known_differences.yaml`.
+Fixed on the way: v1-compatible views exposed Hyperliquid coins outside v1's universe
+(coverage 843 vs 655 rows) and one options-chain row resolved a same-key tie differently
+(ETH ATM IV 50.78 vs 50.79); both now match. The run takes about 5 minutes.

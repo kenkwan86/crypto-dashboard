@@ -54,6 +54,7 @@ def test_hl_hourly_oi_and_funding_source_hip3_exclusion_and_legacy_names(store):
                 ts = now + pd.Timedelta(minutes=minute)
                 conn.execute('INSERT INTO market_snapshots(instrument_id, ts, oi_usd, funding_rate) VALUES (?, ?, 123, 999)', [key, ts])
                 conn.execute('INSERT INTO funding(instrument_id, ts, rate, interval_h) VALUES (?, ?, .001, 1)', [key, ts])
+        conn.execute("INSERT INTO universe_membership(as_of, instrument_id) VALUES (?, 'hl:kPEPE')", [now])
     oi = da.load_table('open_interest')
     assert set(oi.symbol) == {'kPEPE', 'BTC'}
     assert len(oi[oi.exchange == 'hyperliquid']) == 1
@@ -155,3 +156,31 @@ def test_all_analytics_outputs_on_synthetic_history(store):
     assert outputs['snapshot_facts']['generated_utc'] == now.isoformat()
     with da.read_session(store.paths, now=days[100]):
         assert da.load_daily_closes().ts.max() <= days[100]
+
+
+@pytest.mark.parametrize('table,target,family', [
+    ('funding', 'funding', 'funding'),
+    ('open_interest', 'market_snapshots', 'open_interest'),
+])
+def test_hl_compatibility_scope_tracks_import_ownership_and_any_membership(store, table, target, family):
+    now = pd.Timestamp('2026-01-01T12:00Z')
+    cases = [
+        ('legacy', f'v1:{family}/2026.parquet', [], False, True),
+        ('phase0', 'v1:hl_snapshots/2026.parquet', [], True, False),
+        ('merged', 'v1:hl_snapshots/2026.parquet', [f'v1:{family}/2026.parquet'], False, True),
+        ('native_member', None, [], True, True),
+        ('native_other', None, [], False, False),
+        ('native_old_provenance', None, [f'v1:{family}/2026.parquet'], False, False),
+    ]
+    with market.write_session(store.paths, 'test') as conn:
+        for base, source, merged, member, _ in cases:
+            key = 'hl:' + base
+            conn.execute("INSERT INTO instruments(instrument_id, venue, dex, base) VALUES (?, 'hl', 'main', ?)", [key, base])
+            fields = 'rate, interval_h' if table == 'funding' else 'oi_usd, funding_interval_h'
+            conn.execute(f'INSERT INTO {target}(instrument_id, ts, import_source, merged_sources, {fields}) VALUES (?, ?, ?, ?, 100, 1)',
+                         [key, now, source, merged])
+            if member:
+                # Membership need not precede the observation for this compatibility view.
+                conn.execute('INSERT INTO universe_membership(as_of, instrument_id) VALUES (?, ?)',
+                             [now + pd.Timedelta(days=10), key])
+    assert set(da.load_table(table).symbol) == {base for base, _, _, _, visible in cases if visible}

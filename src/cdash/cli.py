@@ -173,5 +173,26 @@ def analytics_run_cmd(as_of: str | None = typer.Option(None, '--as-of')) -> None
         typer.echo(f'{name}: {count} rows')
 
 
+parity_app = typer.Typer(help="Frozen-input analytics parity.")
+app.add_typer(parity_app, name="parity")
+
+
+@parity_app.command("v1")
+def parity_v1_cmd(
+    v1_data: str = typer.Option(..., '--v1-data'),
+    as_of: str | None = typer.Option(None, '--as-of'),
+    report: str | None = typer.Option(None, '--report'),
+) -> None:
+    from cdash.analytics.data_access import analytics_now
+    from cdash.parity.v1 import parity
+
+    try:
+        now = analytics_now(as_of)
+        code = parity(v1_data, now, report, emit=typer.echo)
+    except (ValueError, TypeError) as error:
+        raise typer.BadParameter(str(error)) from error
+    raise typer.Exit(code)
+
+
 if __name__ == "__main__":
     app()

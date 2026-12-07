@@ -20,6 +20,14 @@ def _history(now=None):
 
 
 def current_universe(now=None) -> pd.DataFrame:
+    # Frozen v1's undated current file defines current eligibility, not history.
+    current = da.query(f"""SELECT * EXCLUDE(imported_at) FROM v1_current_universe
+        WHERE NOT EXISTS (SELECT 1 FROM universe_membership
+            WHERE import_source IS NULL AND as_of > imported_at
+              AND as_of <= TIMESTAMPTZ '{da.analytics_now(now).isoformat()}')
+        ORDER BY rank, base""")
+    if not current.empty:
+        return current
     frame = _history(now)
     columns = ['base', 'binance_symbol', 'bybit_symbol', 'hyperliquid_symbol', 'rank']
     if frame.empty:

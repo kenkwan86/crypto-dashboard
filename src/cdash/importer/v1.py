@@ -74,6 +74,10 @@ def reconcile(conn, paths, keys, *, funding=False, year=None, table=None):
         QUALIFY row_number() OVER (PARTITION BY {', '.join(map(market.identifier, keys))}
         ORDER BY {order}TRY_CAST(ingested_at AS TIMESTAMPTZ) DESC NULLS LAST,
         filename DESC, file_row_number DESC) = 1""").fetchdf()
+    if table == 'options_chain':
+        # The unchanged v1 ATM formula resolves equal distances by input order.
+        # Preserve reconciliation order before keyed writes/joins reorder rows.
+        frame['v1_row_order'] = range(len(frame))
     return source_rows, frame
 
 
@@ -248,6 +252,8 @@ def merge_updates(table, frame, keys, additive):
         name = market.identifier(column)
         old, new = f'{table}.{name}', f'excluded.{name}'
         value = f'{old} + {new}' if additive and column in {'notional_usd', 'trades'} else new
+        if table == 'options_chain' and column == 'v1_row_order':
+            value = f'coalesce({old}, {new})'
         if merging:
             if column in {'import_source', 'writer', 'ingested_at'}:
                 value = f'CASE WHEN {cross} THEN coalesce({old}, {new}) ELSE {new} END'
@@ -352,6 +358,13 @@ def import_v1(paths, now, source=DEFAULT_SOURCE, *, dry_run=False, emit=print):
                                 seen = batch_id and conn.execute('SELECT 1 FROM spool_ingested WHERE batch_id=?', [batch_id]).fetchone()
                                 result = dict(inserted=0, updated=0, skipped_native=0)
                                 if not seen:
+                                    if table == 'universe' and not dry_run:
+                                        current = raw.reindex(columns=['base', 'rank', 'binance_symbol', 'bybit_symbol', 'hyperliquid_symbol']).copy()
+                                        current['imported_at'] = now
+                                        conn.register('current_universe_import', current)
+                                        conn.execute('DELETE FROM v1_current_universe')
+                                        conn.execute('INSERT INTO v1_current_universe SELECT * FROM current_universe_import')
+                                        conn.unregister('current_universe_import')
                                     if not instruments.empty:
                                         apply(conn, 'instruments', instruments, dry_run=dry_run)
                                     result = apply(conn, target, frame, dry_run=dry_run, additive=bool(batch_id),

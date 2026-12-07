@@ -20,6 +20,7 @@ SCHEMAS = {
 _QUERY_CACHE = ContextVar('analytics_query_cache', default=None)
 _CONNECTION = ContextVar('analytics_connection', default=None)
 _NOW = ContextVar('analytics_now', default=None)
+_CUTOFF = ContextVar('analytics_cutoff', default=None)
 
 
 def analytics_now(now=None):
@@ -29,11 +30,13 @@ def analytics_now(now=None):
 
 
 @contextmanager
-def read_session(paths=None, *, now=None):
+def read_session(paths=None, *, now=None, frozen_inputs=False):
     """Bind a read-only transaction and optional as-of cutoff for an entire run.
 
     Nested callers reuse the transaction. Legacy ingestion times are unknown:
     the cutoff filters observation times, not reconstructed availability times.
+    Frozen parity uses all frozen observations to match v1 latest-data functions,
+    while keeping the explicit now for date labels and freshness.
     """
     if _CONNECTION.get() is not None:
         if now is not None and analytics_now(now) != _NOW.get():
@@ -41,14 +44,19 @@ def read_session(paths=None, *, now=None):
         yield _CONNECTION.get()
         return
     with market.connect(paths or data_paths(), write=False) as connection:
+        available = {row[0] for row in connection.execute('SHOW TABLES').fetchall()}
+        if not {'v1_funding', 'v1_current_universe'} <= available:
+            raise RuntimeError('Analytics schema is behind; run cdash validate to apply pending migrations')
         connection.execute("SET timezone = 'UTC'")
         connection.execute('BEGIN TRANSACTION')
         token = _CONNECTION.set(connection)
         clock = _NOW.set(analytics_now(now) if now is not None else None)
+        cutoff = _CUTOFF.set(None if frozen_inputs else _NOW.get())
         try:
             with query_cache():
                 yield connection
         finally:
+            _CUTOFF.reset(cutoff)
             _NOW.reset(clock)
             _CONNECTION.reset(token)
             connection.execute('ROLLBACK')
@@ -91,11 +99,16 @@ def deduped_sql(table: str) -> str:
     keys = ', '.join(TABLE_KEYS[table])
     # v2 stores one row per key. Reconciliation happened at write/import time,
     # so _duplicate_count is zero, not a count of the original writer files.
-    cutoff = _NOW.get()
+    cutoff = _CUTOFF.get()
     where = f"WHERE v.ts <= TIMESTAMPTZ '{cutoff.isoformat()}'" if cutoff is not None else ''
+    order = ''
+    ordering_join = ''
+    if table == 'options_chain':
+        ordering_join = 'LEFT JOIN options_chain original USING (instrument, ts)'
+        order = 'ORDER BY year(v.ts), original.v1_row_order NULLS LAST, v.instrument, v.ts'
     return f"""SELECT v.*, coalesce(p.import_source, 'cdash') AS _source_file,
         v.ingested_at IS NULL AS _legacy, 0 AS _duplicate_count
-        FROM v1_{table} v LEFT JOIN _v1_{table}_provenance p USING ({keys}) {where}"""
+        FROM v1_{table} v LEFT JOIN _v1_{table}_provenance p USING ({keys}) {ordering_join} {where} {order}"""
 
 
 def load_table(table: str) -> pd.DataFrame:
