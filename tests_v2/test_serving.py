@@ -153,15 +153,16 @@ def test_reader_import_without_duckdb():
                    check=True)
 
 
-def test_generation_collision_refused(monkeypatch):
+def test_generation_id_never_reused(monkeypatch):
     paths = data_paths()
     publisher = importlib.import_module('cdash.serving.publish')
     token = publisher.uuid4()
     monkeypatch.setattr(publisher, 'uuid4', lambda: token)
     first = write(paths)
-    with pytest.raises(FileExistsError):
-        write(paths)
-    assert open_current(paths).generation_id == first
+    # Same `now` and same random suffix: the id still advances, so it is never reused.
+    second = write(paths)
+    assert second > first
+    assert open_current(paths).generation_id == second
 
 
 def test_tick_artifacts():
@@ -227,3 +228,19 @@ def test_fallback_with_identical_as_of(monkeypatch):
     second = write(paths)
     (paths.generations / second / 'manifest.json').unlink()
     assert open_current(paths).generation_id == first
+
+
+def test_ids_follow_publish_order_when_a_long_job_reuses_its_start_time():
+    """A backfill publishing per batch with its start `now` must not sort before ticks."""
+    paths = data_paths()
+    paths.ensure()
+    start = datetime(2026, 12, 7, 14, 16, 19, tzinfo=UTC)
+    with db_lock(paths, 5, job="test"):
+        tick = publish(paths, {"t": Artifact("intraday", pd.DataFrame({"x": [1]}))},
+                       start + timedelta(hours=3))
+        late = publish(paths, {"t": Artifact("intraday", pd.DataFrame({"x": [2]}))}, start)
+        again = publish(paths, {"t": Artifact("intraday", pd.DataFrame({"x": [3]}))}, start)
+    assert tick < late < again
+    snapshot = open_current(paths)
+    assert snapshot.generation_id == again
+    assert snapshot.as_of == start.isoformat()

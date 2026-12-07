@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pandas as pd
@@ -40,7 +40,15 @@ def publish(paths, artifacts: dict[str, Artifact], now, *, notes=None) -> str:
     for name, entry in previous.manifest.get('artifacts', {}).items():
         if entry['kind'] == 'history':
             supplied.setdefault(name, Artifact('history'))
-    generation_id = f'{now:%Y%m%dT%H%M%S.%f}-{uuid4().hex[:6]}'
+    # Ids must sort in publish order: readers fall back and retention prunes by name.
+    # A long job publishes several times with the same `now` (its start time), so the
+    # id stamp is never earlier than the newest existing generation's stamp + 1 µs.
+    stamp = now
+    existing = generation_dirs(paths) if paths.generations.exists() else []
+    if existing:
+        newest = datetime.strptime(existing[0].name[:22], '%Y%m%dT%H%M%S.%f').replace(tzinfo=UTC)
+        stamp = max(stamp, newest + timedelta(microseconds=1))
+    generation_id = f'{stamp:%Y%m%dT%H%M%S.%f}-{uuid4().hex[:6]}'
     paths.generations.mkdir(parents=True, exist_ok=True)
     base = paths.generations / generation_id
     base.mkdir()  # Never reuse a generation, even after an interrupted publish.
