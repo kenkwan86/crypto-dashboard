@@ -336,3 +336,18 @@ Checks: 317 offline tests pass; ruff clean; fresh /tmp-root validate applies ten
 Tests: 18 v1 stream cases ported, refresh/CLI/unit checks, two-batch sums, rollback, replay-after-commit deletion and serving selection.
 No scope deviations or dependencies; test-only polling selector and unique basetemp handle sandbox wakeups/cleanup; transient quota recovered.
 No live calls, production writes, service changes or commits; no soak started. Ready for reviewer; next: step 4b.
+### 2026-12-07 — step 4b continuation: wallet fetchers and maths
+Preserved and reviewed fetchers, trips, marked daily PnL, prints and metrics; fixed pre-window trip inclusion.
+Added a synthetic fixture and two metric regressions; 25 wallet cases cover paging, role TTL, flips, partials and all six prototype defects.
+Checks: full offline suite 317 passed; ruff clean; scratch data removed; no production writes, migrations or commits.
+Remaining: role cache is in memory; wallets has no role columns, including in the current step 4a migration.
+Durable wiring awaits the shared schema contract requested from the reviewer, respecting this step's no-migration rule.
+Step remains incomplete pending that contract; no new dependencies or soak started.
+
+### 2026-12-07 — step 4b review fixes
+Position discontinuities now close the prior trip at its last fill with coverage_gap and restart partial.
+Trip results expose per-instrument gap counts; incomplete trips are excluded from trip statistics.
+Replaced the raising regression and added two cases for repeated gaps, flat restarts and flips; 27 wallet cases total.
+Checks: full offline pytest 319 passed using /tmp/cdash-4b-review-tests; ruff clean; scratch directory removed.
+Role-cache persistence explicitly deferred to step 4c's role/role_checked_at migration; adapter unchanged, no migration here.
+No other deviations, dependencies, production writes or commits; review fixes complete.

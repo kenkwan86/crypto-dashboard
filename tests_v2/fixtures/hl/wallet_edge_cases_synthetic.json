@@ -1,0 +1,85 @@
+{
+  "description": "Synthetic flat-to-flat long, flip into short, partial HIP-3 trip and spot fill.",
+  "fills": [
+    {
+      "tid": 1,
+      "time": 1794096000000,
+      "startPosition": "0",
+      "sz": "2",
+      "side": "B",
+      "closedPnl": "0",
+      "fee": "2",
+      "coin": "BTC",
+      "px": "100",
+      "oid": 1,
+      "twapId": null,
+      "crossed": true
+    },
+    {
+      "tid": 2,
+      "time": 1794182400000,
+      "startPosition": "2",
+      "sz": "3",
+      "side": "A",
+      "closedPnl": "20",
+      "fee": "3",
+      "coin": "BTC",
+      "px": "110",
+      "oid": 2,
+      "twapId": null,
+      "crossed": true
+    },
+    {
+      "tid": 3,
+      "time": 1794268800000,
+      "startPosition": "-1",
+      "sz": "1",
+      "side": "B",
+      "closedPnl": "20",
+      "fee": "1",
+      "coin": "BTC",
+      "px": "90",
+      "oid": 3,
+      "twapId": null,
+      "crossed": true
+    },
+    {
+      "tid": 4,
+      "time": 1794096000000,
+      "startPosition": "5",
+      "sz": "5",
+      "side": "A",
+      "closedPnl": "-100",
+      "fee": "0",
+      "coin": "xyz:NVDA",
+      "px": "100",
+      "oid": 4,
+      "twapId": null,
+      "crossed": true
+    },
+    {
+      "tid": 5,
+      "time": 1794096000000,
+      "startPosition": "0",
+      "sz": "1",
+      "side": "B",
+      "closedPnl": "900",
+      "fee": "0",
+      "coin": "@1",
+      "px": "100",
+      "oid": 5,
+      "twapId": null,
+      "crossed": true
+    }
+  ],
+  "funding": [
+    {
+      "time": 1794182400000,
+      "delta": {
+        "type": "funding",
+        "coin": "BTC",
+        "usdc": "-2"
+      }
+    }
+  ]
+}
