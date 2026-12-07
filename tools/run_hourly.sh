@@ -37,6 +37,9 @@ RESULT=$?
 if [ "$RESULT" -eq 0 ]; then
   "$PY" -m collectors.prune >> "$LOG" 2>&1 || log "prune failed (collection kept)"
 fi
+# Hyperliquid all-venue snapshots and the daily leaderboard (v2 phase 0). Independent of
+# the main collector; a failure is logged and does not change the run's exit code.
+"$PY" -m collectors.hl_markets >> "$LOG" 2>&1 || log "hl_markets FAILED"
 "$PY" - "$STATUS" "$RESULT" <<'PY'
 import json, sys
 from datetime import datetime, timezone

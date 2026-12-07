@@ -26,8 +26,14 @@ commodities. Positioning, funding and liquidations stay at the centre.
   setups. Each setup has a stated hypothesis, horizon and falsifier. Every alert is logged
   and graded on a track-record page, as the HUD's `/track` does for narratives.
 - **Urgent, before any rebuild:** Hyperliquid has no open-interest history endpoint. OI for
-  the equity perps exists only from the day we start collecting it. Phase 0 adds that
-  collection to the current collector this week.
+  the equity perps exists only from the day we start collecting it. Phase 0 (done
+  2026-12-07) adds hourly snapshots of every Hyperliquid market on all 11 venues, and a
+  daily leaderboard snapshot, to the current collector.
+- **Wallet intelligence (section 6A):** rebuild Tradytics' stock-perp wallet product from
+  Hyperliquid's public data, for crypto and equity perps. That means finding wallets that
+  win consistently, separating them from market makers, bots and hedgers, following their
+  positions and prints, and testing whether following them pays. A working prototype is
+  in `research/wallets/`.
 
 ## 2. Evidence: what the market looks like now
 
@@ -260,6 +266,127 @@ Rules:
 - Sizing and execution are out of scope. The dashboard informs; it does not trade or
   connect to wallets.
 
+## 6A. Wallet intelligence: find the best wallets and follow them
+
+Added 2026-12-07 at KK's request. The goal is to recreate Tradytics' stock-perp wallet
+product (tradytics.com/perps) without the subscription, for crypto perps as well as equity
+perps. Everything Tradytics shows is built from Hyperliquid's public data, and so is this.
+
+### 6A.1 What Tradytics does (from its docs)
+
+- **Profitable trader:** positive 30-day stock-perp PnL after fees, at least 5 completed
+  positions, under 60% resting (maker) fills, and market makers and high-frequency bots
+  excluded. Ranked by 30-day realized PnL.
+- **Print:** one order group (a sweep or a TWAP) of $5,000 or more ($1,000 for some
+  traders), classed as opening or adding. Trims and closes show later as moves of the same
+  trade.
+- **Views:**
+  - per-market session flow (value bought and sold, number of traders)
+  - a prints feed
+  - live positioning across profitable wallets (Pro)
+  - a top-wallets ranking
+  - a wallet profile with open positions and recent prints (Pro)
+
+### 6A.2 Hyperliquid data that makes it possible (checked live 2026-12-07)
+
+| Need | Endpoint | Notes |
+|---|---|---|
+| Candidate wallets with PnL | `stats-data.hyperliquid.xyz/Mainnet/leaderboard` | 47,687 wallets, with account value and PnL, ROI and volume for day, week, month and all time. Current state only, so phase 0 now snapshots it daily |
+| Who trades equity perps | websocket `trades` per HIP-3 market | every trade names buyer and seller (`users`); the leaderboard does not split equity from crypto PnL |
+| A wallet's trades | `userFillsByTime` | coin (`xyz:` prefix for HIP-3), `dir` (Open/Close Long/Short), `startPosition`, `closedPnl`, `fee`, `crossed` (taker), `twapId`, `oid`. Only the newest 10,000 fills per wallet |
+| Funding paid or received | `userFunding` | per coin |
+| Open positions now | `clearinghouseState` with `dex` | per venue: size, entry, unrealized PnL, leverage, liquidation price |
+| Rate limits | 1,200 weight per minute per IP | fills and funding cost 20 plus 1 per 20 rows; positions cost 2 |
+
+### 6A.3 Pipeline
+
+1. **Discover** (always on, `cdash-wallet-stream.service`): websocket trades on every HIP-3
+   market and the top crypto markets. Record every address with its traded notional per
+   market and day. Add the daily leaderboard snapshot.
+   The leaderboard is not a full list. Of 2,491 wallets seen trading HIP-3 markets in 25
+   minutes on Sunday 2026-12-07, only 435 (17%) were on it. So equity-perp candidates come
+   mainly from the trade stream (ranked by notional traded), not from the leaderboard.
+2. **Screen** (daily): one request (newest 2,000 fills) per new or stale candidate. Market
+   makers (60% or more resting fills) and HFT (400 or more fills a day) are marked and not
+   fetched in full. In the prototype this cut fetch time by two thirds.
+3. **Score** (daily): 30 days of fills and funding per remaining wallet, split by segment
+   (crypto = main venue; equity and macro = HIP-3 venues). Metrics:
+   - realized PnL net of fees and funding
+   - closed round trips (flat to flat, flips split)
+   - win rate and profit factor
+   - share of days profitable
+   - max drawdown and a daily Sharpe
+   - best-trip share (how much of the PnL came from one trade)
+   - maker share, TWAP share and median holding time
+4. **Classify:**
+   - `directional`: candidates to follow.
+   - `mm_hft`.
+   - `hedger`: in v2, a wallet net short across most markets with low turnover, like the
+     $71M trade.xyz account seen on 2026-12-07 that was short NVDA, TSLA, gold and
+     Nasdaq at once.
+   - `vault`: HLP and other vaults, by address.
+5. **Rank,** with two lists side by side:
+   - **Tradytics rule:** their exact filter, ranked by 30-day PnL, for comparability.
+   - **Quality:** directional wallets with at least 10 closed trips, 5 active days and
+     $5k PnL. They are ranked by the average percentile of Sharpe, share of profitable
+     days, profit factor (capped), log PnL, "not one hit" (1 minus best-trip share) and
+     drawdown against PnL. This favours wallets that win steadily over one lucky trade.
+6. **Follow** (every 5 to 15 min): the top wallets per segment (start with 50 each).
+   - **Position snapshots:** `clearinghouseState` per venue, about 100 wallets × 2 weight.
+   - **Prints:** new fills grouped by `oid`, or by `twapId` for TWAPs, into prints of $5k or
+     more. Each print is labelled open, add, trim, close or flip from `startPosition`.
+7. **Aggregate per market:**
+   - followed-wallet net notional, and long vs short wallet counts
+   - change over 1h and 24h
+   - average entry against the current mark
+   - liquidation prices of followed positions
+
+### 6A.4 Does following them work? (setup S7, tested, not assumed)
+
+Ranking on past PnL invites survivorship and luck, so the follow signal gets the same test
+as the other setups:
+
+- **Out of sample:** score wallets on days t−30 to t. Then measure what their new prints
+  after t did over the next 4h, 24h and 7d. Compare with the market's own move and with
+  prints from non-followed wallets.
+- **Persistence:** what share of the top 50 on day t are still in the top 50 a week and a
+  month later. If rank does not persist, the ranking is noise and the page says so.
+- **Copy lag:** grade from the time the print was seen, at the next 5-minute snapshot's
+  price, not from the wallet's own fill.
+- **Data honesty:** the record only starts when collection starts. Fills give at most
+  10,000 rows of history per wallet, so active wallets have shorter histories; the page
+  shows each wallet's covered span.
+
+### 6A.5 Pages and storage
+
+- `/wallets`: the two rankings per segment, with class, metrics, covered span and the
+  persistence statistic.
+- `/wallet/<address>`: equity curve, trips, open positions with liquidation prices, recent
+  prints, and the markets it trades.
+- `/flow`: prints feed (filter by market, side, open or add), plus per-market session flow
+  (value bought and sold, number of followed wallets). This is Tradytics' main table, for
+  crypto and equity perps.
+- Positioning panels on every market page: what the followed wallets hold, and how that
+  changed.
+- **Tables:**
+  - `wallets` (address, class, first seen, label)
+  - `wallet_scores` (date, segment, metrics, ranks)
+  - `wallet_fills` (followed wallets only, kept 180 days)
+  - `wallet_positions` (snapshots; thinned to hourly after 30 days)
+  - `prints`
+  - `leaderboard_daily`
+- **Privacy:** addresses are public on-chain data. Show them shortened, with no attempt to
+  link them to people, and use KK's own labels only.
+
+### 6A.6 Prototype (built 2026-12-07, in the current repo)
+
+- `research/wallets/discover.py` listens to the HIP-3 trade stream and records addresses.
+- `research/wallets/scan.py` screens, scores, classifies and ranks candidates (leaderboard
+  plus discovered), and snapshots the top wallets' positions. It writes
+  `data/wallets/scores-<date>.parquet`, `positions-<date>.parquet` and
+  `report-<date>.md`. v2 ports it to the pipeline above. It is research code: no timer
+  runs it yet.
+
 ## 7. Briefs
 
 - **Daily brief (08:00 SGT):** from the setup state, leverage map, cascades, off-hours board
@@ -277,7 +404,7 @@ phase 5.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0 (this week, in the current app) | Add Hyperliquid's HIP-3 venues to today's hourly collector: `metaAndAssetCtxs` per venue into new parquet tables (`hl_snapshots`). No UI. Add the monthly universe rebuild as a timer. | Hourly OI and funding for every HIP-3 market accumulate on the VPS |
+| 0 (done 2026-12-07, in the current app) | `collectors/hl_markets.py`, run by the hourly job: every market on all Hyperliquid venues into `data/hl_snapshots/<YYYY-MM>.parquet`, and the daily leaderboard into `data/hl_leaderboard/<date>.parquet`. Wallet prototype in `research/wallets/`. Still to add: the monthly universe rebuild timer. | Hourly OI and funding for every HIP-3 market, and daily leaderboard history, accumulate on the VPS |
 | 1 | New repo layout (HUD style), `pyproject`/uv, settings, DuckDB store and migrations, instrument registry, Hyperliquid source (all venues), venue survey (2.1) | `cdash collect` fills DuckDB; tests offline |
 | 2 | Port the existing sources (Binance/Bybit via ccxt, Coinalyze, Deribit) and analytics (z-scores, regime, flush, funding basis, options metrics) onto DuckDB. Import all current parquet history once, keeping each row's writer and provenance. Add Tradytics flow, cash reference and backfills (HL funding and candles). | Parity: today's analytics give the same numbers from DuckDB as from parquet (within stated tolerances) |
 | 3 | Serving generations, FastAPI shell, HUD styles, pages in the order Home, Crypto, Equity and macro perps, Market detail, Liquidations, Health | Every page renders from a generation; the `duckdb`-not-imported test passes |
@@ -294,9 +421,10 @@ can never be recovered.
   such); (b) a third-party indexer (Hypurrscan, Hydromancer or others; check cost and
   terms); (c) run a non-validating Hyperliquid node (heavy). Proposal: (a) in v2, review
   (b) in phase 4.
-- **Wallet data.** Live stock-perp wallet positioning needs Tradytics Pro. Crypto wallet
-  exposure from the Hyperliquid leaderboard and `clearinghouseState` is possible, but rate
-  limits cap how many wallets can be polled. Start with the top 100 by 30-day PnL, hourly.
+- **Wallet data.** Built from Hyperliquid directly (section 6A). Rate limits cap how many
+  wallets can be scored daily (a few hundred) and followed live (about 100 at 5-minute
+  intervals). One person can run many wallets, and sub-accounts and vaults blur identity;
+  a wallet is not a trader.
 - **Equity-perp funding floor.** If many markets sit at the baseline rate, funding signals
   carry little information there; premium to cash becomes the better crowding measure. S5
   tests this.
@@ -319,8 +447,8 @@ can never be recovered.
 2. Repo: rebuild inside `crypto-dashboard` on a `v2` branch (keeps the history), or start
    a new repo as the HUD did? Recommendation: same repo, `v2` branch, old code archived at
    cutover.
-3. Tradytics Pro: needed only for live stock-perp wallet positioning (S7 works on the
-   current plan's daily flow).
+3. Tradytics Pro: not needed. Section 6A rebuilds its wallet positioning from Hyperliquid
+   data, for crypto as well. The free daily flow stays as a cross-check.
 4. Should the HUD show equity-perp signals (for example the off-hours gap board) on its
    own pages? It could read v2's serving snapshot read-only, as it reads its own.
 5. Alerts outside the dashboard (phone push) are not in this plan. Say if you want them.
