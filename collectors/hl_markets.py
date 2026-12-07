@@ -88,7 +88,7 @@ def collect_snapshots(client: httpx.Client) -> int:
     if path.exists():
         existing = pd.read_parquet(path)
         frame = pd.concat([existing, frame], ignore_index=True)
-        frame = frame.drop_duplicates(["instrument", "ts"], keep="last")
+        frame = frame.drop_duplicates(["venue", "instrument", "ts"], keep="last")
     _write_atomic(frame.sort_values(["ts", "venue", "instrument"]), path)
     current = frame[frame["ts"] == ts]
     print(f"  hl snapshots: {len(current)} markets on {current['venue'].nunique()} venues, "
