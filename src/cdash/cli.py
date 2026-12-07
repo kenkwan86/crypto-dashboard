@@ -22,7 +22,7 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 
 for _name, _phase in {
-    "weekly": 5, "setups": 5,
+    "weekly": 5,
     "brief": 5,
 }.items():
     _register_stub(app, _name, _phase)
@@ -249,6 +249,24 @@ def costs_sample_cmd(markets: int = typer.Option(5, '--markets', min=1)) -> None
     from cdash.setups.costs import sample
 
     raise typer.Exit(sample(data_paths(), datetime.now(UTC), markets=markets, emit=typer.echo))
+
+
+setups_app = typer.Typer(help="Pre-registered offline setup tests.")
+app.add_typer(setups_app, name="setups")
+
+
+@setups_app.command("backtest")
+def setups_backtest_cmd(
+    setup: str | None = typer.Option(None, '--setup', help='S1-S8 or archive_crowding/archive_regime'),
+) -> None:
+    """Read market.duckdb read-only and record every result in app.db."""
+    from datetime import UTC, datetime
+
+    from cdash.setups.backtest import backtest
+
+    if setup is not None and setup not in {*[f'S{i}' for i in range(1, 9)], 'archive_crowding', 'archive_regime'}:
+        raise typer.BadParameter('Choose S1-S8, archive_crowding or archive_regime')
+    backtest(data_paths(), datetime.now(UTC), setup, emit=typer.echo)
 
 
 if __name__ == "__main__":

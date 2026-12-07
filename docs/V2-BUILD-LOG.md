@@ -411,3 +411,21 @@ Updated two tests for valid measured-cost hash changes, base/HIP-3 formulas and 
 Checks: 372 offline tests passed (timeout 600, isolated /tmp basetemp); Ruff clean.
 No plan deviations or dependencies; costs/setups YAML and CHANGELOG untouched; existing work preserved uncommitted.
 Scratch directory removed; no network, production writes or services touched.
+
+### 2026-12-07 — step 5b: setup engine and historical tests
+Built S1–S8 point-in-time triggers, independent-event backtests/benchmarks, SQLite result migration and CLI; added archive comparisons and operating notes.
+Checks: 401 offline tests pass (30 backtest cases); Ruff clean; frozen YAML/hash unchanged; market.duckdb SHA-256 unchanged after research reads.
+Frozen v1 copy: all ten latest result/status/hash records verified; S1/S2/S6 have 26/10/7 independent events, others zero; all incubating as of 2026-12-07.
+Archive reruns use current funding and UTC daily buckets; crowding and whole-history regime comparisons are recorded in docs/setup-backtests.md.
+Fixed legacy unknown intervals, crypto cost mapping, UTC joins, event-level random draws, wallet persistence and registered S3/S4 exclusions.
+No plan deviations, dependencies, network, production writes, configuration edits or soak started; missing premium/wallet/listing inputs remain explicit limitations.
+Scratch data removed; changes uncommitted for reviewer checks and commit. Next: live-copy premium validation and later phase-5 alert/grading work.
+Review fix 5b: S3 now uses point-in-time observation/listed_at age bounds; zero-event CLI/results name input coverage (including S4 candles/cash, S5 premium and S7 wallets); archives use descriptive status and computed spread comparisons. Added 6 cases and corrected the S3 regression; full offline suite 407 passed, Ruff clean; no plan deviations/dependencies, frozen configs/changelog/load test untouched, scratch removed, changes uncommitted.
+Reviewer 5b: `cdash setups backtest` on a copy of the live database (2026-12-07 16:02 UTC, 9 min):
+S1 26 independent events (needs 30: incubating; hit 38% vs base 42%, median -315 bp net),
+S2 crypto 10 (incubating), S3 45 events FAILED its pass rule, S6 7 (incubating; 0% hit, median
+-32 bp net of two-venue costs), S4/S5/S7/S8 0 events with the missing inputs named (S4: no HL
+1h candles and no cash_reference yet; S5: HIP-3 premium history for only 3 instruments while
+the funding backfill runs; S7/S8: forward only). Archive re-runs under the 2026-10-15 funding
+definition: crowding labels and regime buckets still do not separate forward returns beyond
+the archived spread (descriptive). Fixed in review: S3 listing age used no lower bound (0 events).
