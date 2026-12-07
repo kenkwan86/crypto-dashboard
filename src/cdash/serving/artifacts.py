@@ -181,6 +181,9 @@ def build(conn, paths, now, run_id, stages, *, history=False):
             notes[name] = 'No usable inputs at or before as_of.'
         artifacts[name] = Artifact(kind, frame)
         return frame
+    from cdash.wallets.aggregate import build as wallet_artifacts
+    for name, frame in wallet_artifacts(conn, now).items():
+        add(name, frame, source='hyperliquid:wallet observations')
     latest = conn.execute(f"""
         SELECT s.*, i.* EXCLUDE (instrument_id), {BUCKET} AS bucket
         FROM market_snapshots s LEFT JOIN instruments i USING (instrument_id)

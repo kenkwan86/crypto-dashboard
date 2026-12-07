@@ -101,7 +101,7 @@ def backfill(paths, now, *, kind, days=None, coins=None, interval='1h', hl=None,
             if unknown:
                 raise ValueError('Unknown instruments: ' + ', '.join(sorted(unknown)))
             instruments = {key: value for key, value in instruments.items() if key in selected}
-        client = hl if hl is not None else Hyperliquid(Budget(paths))
+        client = hl if hl is not None else Hyperliquid(Budget(paths, priority="bulk", part="backfill"))
         codes = []
         try:
             for instrument_id in sorted(instruments):

@@ -38,7 +38,8 @@ def test_publish_under_load(monkeypatch):
     monkeypatch.setattr(importlib.import_module('cdash.serving.publish'), 'uuid4',
                         lambda: SimpleNamespace(hex='abcdef'))
     published, errors = [], []
-    stop = Event()
+    finished = Event()
+    readers_ready = [Event(), Event()]
 
     def write(n):
         now = NOW + timedelta(seconds=n)
@@ -54,15 +55,16 @@ def test_publish_under_load(monkeypatch):
 
     def writer():
         try:
-            n = 2
-            while not stop.wait(.003):
+            for ready in readers_ready:
+                ready.wait()
+            for n in range(2, 61):
                 write(n)
-                n += 1
         except BaseException as error:
             errors.append(error)
+        finally:
+            finished.set()
 
     thread = Thread(target=writer, daemon=True)
-    thread.start()
     seen = set()
 
     def consistent(report):
@@ -75,25 +77,48 @@ def test_publish_under_load(monkeypatch):
                 if name in artifacts or name == 'health':
                     assert ids == [gid], (name, ids, gid)
 
-    try:
-        routes = [route for _, pages in NAV_GROUPS for _, route in pages]
-        routes += [f'/m/hl:test:{asset_class}' for asset_class in CLASSES] + ['/wallet/example']
-        with client_for(create_app(debug=True)) as client:
-            for _ in range(3):
-                for route in routes:
-                    response = client.get(route)
-                    assert response.status_code == 200, route
-                    consistent(json.loads(response.headers['X-CDash-Generation']))
+    routes = [route for _, pages in NAV_GROUPS for _, route in pages]
+    routes += [f'/m/hl:test:{asset_class}' for asset_class in CLASSES] + ['/wallet/example']
+
+    def read(ready):
+        try:
+            with client_for(create_app(debug=True)) as client:
+                def check_generation():
                     response = client.get('/_debug/generation')
                     assert response.status_code == 200
                     report = response.json()
                     assert set(report['artifacts']) == {*artifacts, 'health'}
                     consistent(report)
-    finally:
-        stop.set()
-        thread.join(timeout=10)
+
+                # Both readers observe the seed before the publisher starts.
+                check_generation()
+                ready.set()
+                while True:
+                    for route in routes:
+                        response = client.get(route)
+                        assert response.status_code == 200, route
+                        consistent(json.loads(response.headers['X-CDash-Generation']))
+                        check_generation()
+                    if finished.is_set():
+                        break
+                # Observe the final generation even if publication finished mid-request.
+                check_generation()
+        except BaseException as error:
+            errors.append(error)
+        finally:
+            ready.set()
+
+    readers = [Thread(target=read, args=(ready,), daemon=True) for ready in readers_ready]
+    for reader in readers:
+        reader.start()
+    thread.start()
+    thread.join()
+    for reader in readers:
+        reader.join()
+    assert all(not reader.is_alive() for reader in readers)
     assert not thread.is_alive()
     assert not errors
+    assert len(published) == 60
     assert len(published) > 48, 'Exercise retention as well as pointer swaps'
     assert len(seen) > 1
     assert len(list(paths.generations.iterdir())) == 48

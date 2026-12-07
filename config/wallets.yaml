@@ -20,3 +20,7 @@ scoring_weight_per_minute: 400
 window_days: 30
 max_weight_per_run: 120000
 rescreen_notional_multiplier: 2
+# Incubating S7 trigger; phase 5 must preregister outcomes and costs before grading.
+consensus_event:
+  min_wallets: 3
+  notional_usd: 1000000

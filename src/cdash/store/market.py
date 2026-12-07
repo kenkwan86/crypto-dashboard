@@ -19,10 +19,10 @@ def identifier(name: str) -> str:
 
 
 @contextmanager
-def connect(paths: DataPaths, write: bool = False):
+def connect(paths: DataPaths, write: bool = False, *, wait_s: float = 300):
     if write:
         require_db_lock(paths)
-    lock = nullcontext() if write else FileLock(paths.db_lock, shared=True)
+    lock = nullcontext() if write else FileLock(paths.db_lock, shared=True).acquire(wait_s)
     with lock:
         conn = duckdb.connect(str(paths.db_path), read_only=not write)
         try:

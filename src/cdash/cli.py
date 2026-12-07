@@ -267,3 +267,17 @@ def wallet_score_cmd(
     code = score(paths, now=now, limit=limit, historical=as_of is not None)
     typer.echo(f'Wallet scoring as of {now.isoformat()}; source: Hyperliquid and local wallet history')
     raise typer.Exit(code)
+
+
+@wallets_app.command('budget-report')
+def wallet_budget_report(since: str = typer.Option(..., '--since')):
+    """Peak rolling-minute weight and source-part totals since a UTC timestamp."""
+    import json
+
+    from cdash.ops.budget import Budget
+    from cdash.paths import DataPaths
+    from cdash.settings import get_settings
+    from cdash.sources.hyperliquid import timestamp
+
+    paths = DataPaths(get_settings().data)
+    typer.echo(json.dumps(Budget(paths).report(timestamp(since)), sort_keys=True))

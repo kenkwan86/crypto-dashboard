@@ -18,7 +18,12 @@ from cdash.settings import get_settings
 
 class Budget:
     def __init__(self, paths: DataPaths, capacity: int | None = None, *,
-                 clock=time.time, sleep=time.sleep):
+                 clock=time.time, sleep=time.sleep, priority="realtime", part="unspecified"):
+        if priority not in {"realtime", "hourly", "bulk"}:
+            raise ValueError("Unknown budget priority")
+        self.priority, self.part = priority, part
+        self.total_weight = 0
+        self.deadline = None
         self.paths = paths
         self.capacity = get_settings().hl_budget_per_minute if capacity is None else capacity
         if not 0 < self.capacity <= 800:
@@ -50,6 +55,7 @@ class Budget:
         minute = int(now // 60) * 60
         if minute <= state["minute"]:
             return
+        state.setdefault("parts", {})
         if state["weight_used"]:
             self.paths.logs.mkdir(parents=True, exist_ok=True)
             # Logging precedes atomic state replacement. Avoid duplicate lines if
@@ -62,16 +68,22 @@ class Budget:
             if last_minute != state["minute"]:
                 with self.log_path.open("a", encoding="utf-8") as output:
                     output.write(json.dumps({k: state[k] for k in
-                                            ("minute", "weight_used", "peak")}) + "\n")
+                                            ("minute", "weight_used", "peak", "parts")}) + "\n")
                     output.flush()
                     os.fsync(output.fileno())
-        state.update(minute=minute, weight_used=0, peak=0)
+        state.update(minute=minute, weight_used=0, peak=0, parts={})
 
     def take(self, weight: float, wait: bool = True) -> bool:
         """Reserve weight before a request. Return False if nonblocking admission fails."""
         if not math.isfinite(weight) or not 0 < weight <= self.capacity:
             raise ValueError("Request weight must be positive and no greater than capacity")
+        reserve = {"realtime": 0, "hourly": 150, "bulk": 300}[self.priority]
+        ceiling = min(self.capacity, 500) if self.priority == "bulk" else self.capacity
+        if weight > min(ceiling, self.capacity-reserve):
+            raise ValueError("Request exceeds priority ceiling")
         while True:
+            if self.deadline is not None and time.monotonic() >= self.deadline:
+                raise TimeoutError("Tick time box exhausted")
             with FileLock(self.lock_path, job="hl-budget"):
                 now = self.clock()
                 state = self._read(now)
@@ -82,11 +94,11 @@ class Budget:
                              (now - state["updated"]) * self.capacity / 60)
                 events = [event for event in state["events"] if event[0] > now - 60]
                 used = sum(event[1] for event in events)
-                delay = max(0, (weight - tokens) * 60 / self.capacity,
+                delay = max(0, (weight + reserve - tokens) * 60 / self.capacity,
                             state["blocked_until"] - now)
                 remaining = used
                 for timestamp, amount in events:
-                    if remaining + weight <= self.capacity:
+                    if remaining + weight <= ceiling:
                         break
                     delay = max(delay, timestamp + 60 - now)
                     remaining -= amount
@@ -96,11 +108,16 @@ class Budget:
                     state["events"].append([now, weight])
                     state["weight_used"] += weight
                     state["peak"] = max(state["peak"], used + weight)
+                    parts = state.setdefault("parts", {})
+                    parts[self.part] = parts.get(self.part, 0) + weight
+                    self.total_weight += weight
                     self._save(state)
                     return True
                 self._save(state)
             if not wait:
                 return False
+            if self.deadline is not None and time.monotonic() + delay >= self.deadline:
+                raise TimeoutError("Tick budget wait would exceed time box")
             self.sleep(max(delay, 0.001))
 
     def backoff_429(self, attempt: int = 0, retry_after: float | None = None) -> float:
@@ -120,6 +137,8 @@ class Budget:
             state = self._read(now)
             state["blocked_until"] = max(state["blocked_until"], now + delay)
             self._save(state)
+        if self.deadline is not None and time.monotonic() + delay >= self.deadline:
+            raise TimeoutError("Tick backoff would exceed time box")
         self.sleep(delay)
         return delay
 
@@ -148,3 +167,19 @@ class Budget:
                         if row["minute"] >= start:
                             peak = max(peak, row["peak"])
             return peak
+
+    def report(self, since):
+        """Flush completed minutes and include the current partial minute."""
+        peak = self.peak_per_minute(since)
+        start = int(since.timestamp() // 60) * 60
+        with FileLock(self.lock_path, job="hl-budget"):
+            rows = ([json.loads(line) for line in self.log_path.read_text().splitlines()]
+                    if self.log_path.exists() else [])
+            rows.append(self._read(self.clock()))
+        parts = {}
+        for row in rows:
+            if row['minute'] >= start:
+                for part, weight in row.get('parts', {}).items():
+                    parts[part] = parts.get(part, 0) + weight
+        return dict(peak_per_minute=peak, parts=parts, source='logs/hl-budget.log',
+                    since=since.isoformat())

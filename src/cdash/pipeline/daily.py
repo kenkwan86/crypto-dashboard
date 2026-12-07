@@ -27,7 +27,7 @@ def daily(paths, now, *, deribit=None, hl=None, exchanges=None, hud=None):
                 client.close()
         batches.append(('deribit', result))
         result = Result()
-        client = hl if hl is not None else Hyperliquid(Budget(paths))
+        client = hl if hl is not None else Hyperliquid(Budget(paths, priority="hourly", part="daily"))
         try:
             rows = result.attempt('hl:leaderboard', lambda: client.fetch_leaderboard(now))
             if rows is not None:

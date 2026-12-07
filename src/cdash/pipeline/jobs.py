@@ -12,6 +12,7 @@ from cdash.pipeline.tick import publish
 from cdash.sources.hyperliquid import timestamp
 from cdash.sources.result import Result
 from cdash.store import market
+from cdash.wallets import follow
 
 KEYS = {
     'cash_reference': ['underlying', 'date'],
@@ -28,8 +29,11 @@ PROVENANCE = {'funding', 'market_snapshots', 'candles', 'liquidations',
 
 def write_result(conn, result, run_id):
     counts = {}
+    wallet_tables = {k: v for k, v in result.tables.items() if k in follow.KEYS}
+    follow.write(conn, Result(tables=wallet_tables))
+    counts.update({k: len(v) for k, v in wallet_tables.items()})
     for table, rows in result.tables.items():
-        if not rows:
+        if table in follow.KEYS or not rows:
             continue
         frame = pd.DataFrame(rows)
         if table in PROVENANCE:

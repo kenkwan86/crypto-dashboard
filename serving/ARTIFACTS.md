@@ -212,3 +212,51 @@ rotate the tail, followed by 30-day leaderboard PnL or seven-day stream notional
 The run stage and published wallet-score notes report pool size, scored, screened,
 cached screens, deferred and weight spent, plus observed average cost per outcome.
 Per-wallet metrics and logs carry actual weight spent and scoring time.
+
+### Wallet following (Step 4d)
+
+Tick and collect publish these intraday artifacts, each with `as_of` and
+`source=hyperliquid:wallet observations`. Empty inputs remain empty with a manifest note.
+
+| Artifact | Columns and meaning | Planned consumers |
+|---|---|---|
+| `consensus` | `instrument_id`, signed `net_notional_usd`, `long_wallets`, `short_wallets`, dollar `change_1h`, `change_24h`, size-weighted `average_entry`, `mark`, fractional `entry_vs_mark`, `position_as_of`, `mark_as_of`, `stale_wallets` (>15 minutes) | Consensus, Home, market detail |
+| `prints_feed` | Stored print fields, including address, instrument, open/add/trim/close/flip label and immutable `first_seen_at`; followed wallets, at least $5,000, last seven days, newest observation first | Flow, wallet profile, market detail |
+| `flow` | `instrument`, UTC `session_day`, `bought_usd`, `sold_usd`, distinct `wallets`, `wallet_addresses`; deduplicated retained fills from followed wallets | Flow |
+| `liquidation_bands` | `instrument_id`, one-percentage-point `band_lower_pct`/`band_upper_pct`, absolute `notional_usd`, distinct wallets, position/mark observation times; within ±10% of mark, followed or top-50 quality/Tradytics ranks | Leverage, Consensus, market detail |
+| `consensus_events` | `instrument_id`, followed/control `cohort`, long/short `direction`, detection `first_seen_at`, `window_start`, net `notional_usd`, distinct `wallets`, source | S7 evaluation in Phase 5 |
+
+Consensus changes use the same current followed addresses at both endpoints; missing
+historical inputs stay null. They describe positions as last observed, not inferred
+live positions. Failed position requests preserve the old observation and emit quality
+events; the age and stale-wallet count expose that gap. Successful empty venue checks
+write zero positions. Liquidation bands are context, not predicted liquidations.
+
+Events use print observation time, not fill time, within four hours and strictly after
+the ranking's `as_of`. Orders last filled before ranking are excluded even when
+first discovered by a later sweep, so scoring backfills cannot create live events.
+Signed opening/addition notionals are netted per wallet before
+counting contributors. A market/cohort/direction has no second event within four hours.
+Thresholds are `consensus_event.min_wallets` and `.notional_usd` in `config/setups.yaml`
+when that section exists, otherwise the named fallback is `config/wallets.yaml`
+(3 wallets, $1 million). This is an incubating trigger, not evidence of an edge.
+Phase 5 must use the first market snapshot strictly after event `first_seen_at` for
+copy entry, never the fill price; costs, outcome grading and cross-market dependence
+are not implemented by these artifacts.
+
+Wallet following previews immutable pending spool batches before fetching; the final
+write transaction validates/ingests them with positions, fills, prints and publication.
+Stored activity plus fill checkpoints preserve deferred stream work after `wallet_seen`
+is reset. Positions use held venues and venues traded in the last seven days. Stable
+wallet phases distribute all-venue checks over twelve ticks; failures remain due.
+The oldest completed wallet check runs first. New wallets without a fill cursor fetch
+seven days, a bounded initial window; paging ceilings/stalls are visible quality events.
+Hourly collect sweeps every followed/control wallet even when the market universe is missing.
+
+The shared budget admits `realtime` up to 800 rolling weight/minute, `hourly` only with
+150 tokens left, and `bulk` only with 300 tokens left and rolling total at most 500.
+Score/backfill use bulk; collect/daily use hourly. Tick stages record market/follow
+weights. `cdash wallets budget-report --since <timezone-aware timestamp>` reads completed
+minutes in `logs/hl-budget.log` plus the current shared minute and reports peak rolling
+weight and per-part totals. Old log lines without parts remain valid. HTTP 429 cooldowns
+are shared by every priority. No new network calls are introduced by reporting.

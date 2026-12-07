@@ -363,3 +363,18 @@ No new dependencies, live calls, production writes, commits or soak started; scr
 Review fix 4a/4c: rebuilt populated wallet_activity atomically; added migration cutoff and original-error preservation; 13 regressions cover every populated migration and 0009 upgrade/schema parity; full offline suite 372 passed (600 s timeout), ruff clean, tmp-root validate/scoring smoke preserved 398,509 synthetic rows; no deviations, production writes or dependencies; scratch roots removed.
 
 2026-12-07 — step 4c cost follow-up: built early screens/cooldown, hourly funding estimates, rolling priority cap (120,000 weight), cost logs/notes; fixed tick rollback assertion. Checks: 423 offline tests pass (600s timeout), Ruff clean; 10 added cases cover screening, funding, priority/caps and logging. Expected cost: at most 120 weight/screen; synthetic full-page screen average 120 and small scored-wallet average 83 (20 fills, one venue, new role); live averages now logged. Deviation: named userFunding fallback also covers missing prices/position history to avoid fabricated PnL. No dependencies or production writes; scratch directories removed; changes uncommitted.
+
+### 2026-12-07 — step 4d: wallet following and consensus
+Built bounded tick following, hourly fills sweep, immutable print observation times, consensus/flow/liquidation artifacts and followed/control events; migration 0013.
+Added shared realtime/hourly/bulk admission reserves, per-part budget logs and wallets budget-report; score/backfill use bulk.
+Checks: 441 offline tests pass (18 new following/budget cases), Ruff clean, whitespace clean; fresh scratch-root validate and budget-report CLI pass.
+Regressions cover venue scope, seen-only fills, hourly misses, retry/deferral, first_seen_at, consensus coverage/math, bands, cohort triggers and priority starvation.
+Implementation refinement: preview spool before fetching, then ingest atomically with results; first fills fetch is bounded to seven days. Copy-entry grading remains phase 5.
+No dependencies, live calls, production writes, service changes or commits; no new soak. Scratch data removed; ready for reviewer and step 4e.
+
+### 2026-12-07 — step 4d review fix: deterministic publication load test
+Changed the load test to publish exactly 60 generations while two readers continuously check pages.
+Synchronized initial reads and final checks preserve all existing HTTP, generation consistency and retention assertions.
+Checks: load test passed three consecutive runs; full offline suite 441 passed; Ruff clean.
+No new tests; strengthened the existing regression. No plan deviations or dependencies; existing step 4d work preserved.
+All scratch data used .scratch/4d-fix (including TMPDIR) and was removed; changes remain uncommitted.

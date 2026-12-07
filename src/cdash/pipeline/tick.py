@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -17,7 +18,9 @@ from cdash.serving.publish import Artifact
 from cdash.serving.publish import publish as publish_generation
 from cdash.serving.reader import open_current
 from cdash.sources.hyperliquid import Hyperliquid, SourceFailure, timestamp
+from cdash.sources.result import Result
 from cdash.store import market
+from cdash.wallets import follow
 from cdash.wallets.spool import delete_committed
 from cdash.wallets.spool import ingest as ingest_spool
 
@@ -50,7 +53,7 @@ def tick(paths, now, *, client=None, config=None) -> int:
     paths.ensure()
     with run_lock(paths, 'tick'):
         owned = client is None
-        client = client if client is not None else Hyperliquid(Budget(paths))
+        client = client if client is not None else Hyperliquid(Budget(paths, priority="realtime", part="tick-market"))
         try:
             return _tick(paths, now, client, config)
         finally:
@@ -59,20 +62,34 @@ def tick(paths, now, *, client=None, config=None) -> int:
 
 
 def _tick(paths, now, client, config):
+    deadline = time.monotonic() + 240
+    budget = getattr(client, 'budget', None)
+    if isinstance(budget, Budget):
+        budget.deadline = deadline - 35
+        budget.part = 'tick-market'
+    start_weight = budget.total_weight if isinstance(budget, Budget) else 0
+    # Schema initialization is short and happens before source calls.
     run_id = uuid4().hex
+    try:
+        with market.write_session(paths, 'tick', wait_s=60) as conn:
+            market.run_migrations(conn)
+    except LockBusy:
+        _status(paths, run_id, now, [dict(source='db', stage='write',
+                message='Database lock busy after 60 seconds')], {}, 'busy')
+        return 75
     events, stages, fetched = [], {}, []
 
     def failure(source, error):
         events.append(dict(run_id=run_id, source=source, ts=now, severity='error',
                            stage='fetch', message=str(error),
-                           response_bytes=error.response_bytes,
-                           response_sha256=error.response_sha256))
+                           response_bytes=getattr(error, "response_bytes", None),
+                           response_sha256=getattr(error, "response_sha256", None)))
         stages[source] = {'status': 'failed', 'rows': 0}
 
     try:
         venues = client.fetch_perp_dexs()
         stages['hl:perpDexs'] = {'status': 'ok', 'rows': len(venues)}
-    except SourceFailure as error:
+    except (SourceFailure, TimeoutError) as error:
         failure('hl:perpDexs', error)
         venues = []
     for dex in venues:
@@ -81,21 +98,37 @@ def _tick(paths, now, client, config):
         try:
             frame = client.fetch_meta_ctxs(dex, now)
             stages[source + ':metaAndAssetCtxs'] = {'status': 'ok', 'rows': len(frame)}
-        except SourceFailure as error:
+        except (SourceFailure, TimeoutError) as error:
             failure(source + ':metaAndAssetCtxs', error)
         try:
             caps = client.fetch_oi_caps(dex)
             stages[source + ':perpsAtOpenInterestCap'] = {'status': 'ok', 'rows': len(caps)}
-        except SourceFailure as error:
+        except (SourceFailure, TimeoutError) as error:
             failure(source + ':perpsAtOpenInterestCap', error)
         if frame is not None:
             fetched.append((frame, caps))
 
+    market_weight = budget.total_weight-start_weight if isinstance(budget, Budget) else None
+    if isinstance(budget, Budget):
+        budget.part = 'tick-wallet-follow'
+    wallet_result = Result()
+    fetched_wallets = wallet_result.attempt('wallet-follow',
+        lambda: follow.fetch(paths, now, client, venues, deadline=deadline))
+    if fetched_wallets is not None:
+        wallet_result = fetched_wallets
+    events.extend(dict(run_id=run_id, source=source, ts=now, stage='fetch', **error)
+                  for source, error in wallet_result.errors.items())
+    stages['wallet_follow'] = dict(status='degraded' if wallet_result.degraded else 'ok',
+        rows=sum(len(rows) for rows in wallet_result.tables.values()))
+    stages['budget'] = dict(market_weight=market_weight, wallet_weight=
+        budget.total_weight-start_weight-market_weight if isinstance(budget, Budget) else None)
+    if isinstance(budget, Budget):
+        budget.peak_per_minute(now)
     status = 'failed' if not fetched else 'degraded' if events else 'ok'
     code = {'failed': 1, 'degraded': 3, 'ok': 0}[status]
-    # TODO later phases: wallet follow and fast setup checks.
+    # Phase 5 adds fast setup evaluation.
     try:
-        with market.write_session(paths, 'tick', wait_s=60) as conn:
+        with market.write_session(paths, 'tick', wait_s=max(0, min(60, deadline-time.monotonic()-10))) as conn:
             market.run_migrations(conn)
             conn.execute('BEGIN')
             try:
@@ -104,6 +137,7 @@ def _tick(paths, now, client, config):
                 funding_count = sum(ingest_funding(conn, frame, now, run_id)
                                     for frame, _ in fetched)
                 completed, spool_count = ingest_spool(conn, paths, now, run_id)
+                follow.write(conn, wallet_result)
                 stages['wallet_spool'] = {'status': 'ok', 'rows': spool_count}
                 stages['ingest'] = {'status': 'ok', 'rows': count}
                 stages['publish'] = {'status': 'pending', 'rows': 0}

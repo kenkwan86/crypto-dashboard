@@ -1,0 +1,25 @@
+{
+  "fixture": "Synthetic wallet follow responses; no live account data.",
+  "empty_account": {
+    "assetPositions": [],
+    "marginSummary": {
+      "accountValue": "100"
+    }
+  },
+  "fills": [
+    {
+      "tid": 1,
+      "time": 1796644800000,
+      "startPosition": "0",
+      "sz": "1",
+      "side": "B",
+      "closedPnl": "0",
+      "fee": "0",
+      "coin": "BTC",
+      "px": "6000",
+      "oid": 1,
+      "twapId": null,
+      "crossed": true
+    }
+  ]
+}

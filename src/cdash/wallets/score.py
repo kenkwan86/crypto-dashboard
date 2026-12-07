@@ -29,8 +29,15 @@ SEGMENTS = ('crypto', 'equity_macro')
 LOG = logging.getLogger(__name__)
 
 
+class ConsensusConfig(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    min_wallets: int = Field(3, ge=1)
+    notional_usd: float = Field(1000000, gt=0)
+
+
 class WalletConfig(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    consensus_event: ConsensusConfig = Field(default_factory=ConsensusConfig)
     stream_notional: float = Field(25000, gt=0)
     stream_days: int = Field(7, ge=1)
     leaderboard_pnl_count: int = Field(200, ge=1)
@@ -625,7 +632,7 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
         if limit is not None:
             pending = pending[:limit]
         own = client is None
-        client = client or Hyperliquid(PacedBudget(Budget(paths), config.scoring_weight_per_minute))
+        client = client or Hyperliquid(PacedBudget(Budget(paths, priority="bulk", part="wallets-score"), config.scoring_weight_per_minute))
         original_budget = client.budget
         budget = client.budget = RunBudget(original_budget, config.max_weight_per_run)
         failed, batch = False, []
