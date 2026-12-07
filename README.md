@@ -45,7 +45,11 @@ on the VPS as systemd --user units (linger enabled):
   `tools/run_briefing.sh` (generate, then commit and push `briefing/reports/`
   only; log `logs/briefing.log`).
 
-Both share `logs/.collect.lock`, so the briefing waits for a running collection.
+- `crypto-dashboard-universe.timer` - monthly on day 1 at 00:37 UTC, runs
+  `tools/run_universe.sh` (log `logs/universe.log`, status `logs/universe-status.json`).
+  Unit files are in `ops/systemd/` for installation by the operator.
+
+All three jobs share `logs/.collect.lock` and wait up to 30 minutes for it.
 - `crypto-dashboard-web.service` - the Streamlit dashboard, always on, bound to
   the VPS Tailscale IP only: http://kk-vps1.tail7fcf8c.ts.net:8501 (or
   http://100.91.17.94:8501) from any device on the tailnet.

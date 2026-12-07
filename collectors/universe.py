@@ -7,6 +7,10 @@ for each exchange that lists it (NaN when not listed).
 
 from __future__ import annotations
 
+import json
+import shutil
+from pathlib import Path
+
 import pandas as pd
 import ccxt
 
@@ -77,20 +81,87 @@ def record_universe(frame: pd.DataFrame, now: pd.Timestamp | None = None) -> Non
     temporary.replace(path)
 
 
-def main() -> None:
-    load_environment()
-    df = build_universe()
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+REQUIRED_COLUMNS = {
+    "rank", "base", "binance_symbol", "bybit_symbol", "hyperliquid_symbol", "quote_volume",
+}
+
+
+def save_status(path: Path, now: pd.Timestamp, *, ok: bool, rows=None,
+                added=None, removed=None) -> None:
+    """Publish the outcome without source payloads or exception messages."""
+    try:
+        last = json.loads(path.read_text(encoding="utf-8")).get("last_success_utc")
+    except (OSError, ValueError, AttributeError):
+        last = None
+    stamp = now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"last_attempt_utc": stamp, "last_success_utc": stamp if ok else last,
+            "ok": ok, "rows": rows, "added": added or [], "removed": removed or []}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    try:
+        temporary.write_text(json.dumps(body, indent=2), encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def rebuild(now: pd.Timestamp, status_path: Path = Path("logs/universe-status.json")) -> int:
+    """Validate before replacing the current universe; retain the first backup per UTC day."""
     path = DATA_DIR / "universe.parquet"
     temporary = path.with_suffix(".tmp")
-    df.to_parquet(temporary, index=False)
-    temporary.replace(path)
-    record_universe(df)
-    listed = df[["bybit_symbol", "hyperliquid_symbol"]].notna().sum()
-    print(f"universe: {len(df)} bases -> {path}")
-    print(f"  bybit listed: {listed['bybit_symbol']}, hyperliquid listed: {listed['hyperliquid_symbol']}")
-    print(df[["rank", "base", "quote_volume"]].head(10).to_string(index=False))
+    rows = None
+    added, removed = [], []
+    ok = False
+    try:
+        df = build_universe()
+        rows = len(df)
+        if not REQUIRED_COLUMNS.issubset(df.columns):
+            raise ValueError("Missing required universe columns")
+        if rows < 40:
+            raise ValueError("Universe has fewer than 40 rows")
+        old_bases = set(pd.read_parquet(path)["base"]) if path.exists() else set()
+        new_bases = set(df["base"])
+        added = sorted(new_bases - old_bases)
+        removed = sorted(old_bases - new_bases)
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        df.to_parquet(temporary, index=False)
+        if path.exists():
+            history = DATA_DIR / "universe-history"
+            history.mkdir(parents=True, exist_ok=True)
+            backup = history / (now.tz_convert("UTC").strftime("%Y-%m-%d") + ".parquet")
+            if not backup.exists():
+                backup_tmp = backup.with_suffix(".tmp")
+                try:
+                    shutil.copyfile(path, backup_tmp)
+                    backup_tmp.replace(backup)
+                finally:
+                    backup_tmp.unlink(missing_ok=True)
+        temporary.replace(path)
+        record_universe(df, now)
+        ok = True
+        print(f"universe: {rows} bases -> {path}")
+        print(f"  added: {', '.join(added) or '(none)'}")
+        print(f"  removed: {', '.join(removed) or '(none)'}")
+    except Exception as exc:
+        # API exception text can contain credentials or response bodies.
+        print(f"universe rebuild FAILED ({type(exc).__name__}); rows={rows}")
+    finally:
+        temporary.unlink(missing_ok=True)
+        save_status(status_path, now, ok=ok, rows=rows,
+                    added=added if ok else [], removed=removed if ok else [])
+    return 0 if ok else 1
+
+
+def main() -> int:
+    now = pd.Timestamp.now(tz="UTC")
+    try:
+        load_environment()
+    except Exception as exc:
+        print(f"universe environment FAILED ({type(exc).__name__})")
+        save_status(Path("logs/universe-status.json"), now, ok=False)
+        return 1
+    return rebuild(now)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

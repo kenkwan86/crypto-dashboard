@@ -48,3 +48,28 @@ discovery/write failure, leaderboard failure and daily skip, last-success retent
 unreadable status, and the exact three-hour boundary. No live collection or service
 changes performed; manual run verification remains pending with the reviewer. No new
 soak checkpoint started. Next plan step: phase 0b (3), monthly universe rebuild timer.
+
+### 2026-12-07 — phase 0b (3): monthly v1 universe rebuild (v1, `main`)
+
+Added `tools/run_universe.sh` and repository service/timer units for day 1 at
+00:37 UTC. The wrapper shares the collection/briefing lock, waits 30 minutes and
+returns 75 when busy. Universe publication validates the six required columns
+and at least 40 rows before atomic replacement, saves the first previous file
+per UTC day under `data/universe-history/`, preserves the existing timestamped
+membership observations, prints additions/removals and writes atomic run status.
+Failures retain the last successful run time; source exception messages are not
+logged. Updated commands and operation documentation.
+
+Checks: all 95 offline unittest tests pass (7 new), including atomic publication,
+history preservation, row/column refusal, write/replace failures, membership diffs,
+status retention and isolated shell-wrapper command/lock/exit checks. Shell syntax
+and scoped diff whitespace checks pass. No secrets read, live rebuild, service
+installation or systemctl invocation. No new soak checkpoint started. Reviewer
+next step: install the two units and manually run the wrapper, then verify the
+log, status and history files; phase 0b (2) live verification and the existing
+wallet-stream soak remain pending as recorded above.
+
+Reviewer run 2026-12-07 08:45 UTC: `tools/run_universe.sh` exit 0, 50 bases, 23 added and
+23 removed against the 2026-09-11 universe (previous file kept as
+`data/universe-history/2026-12-07.parquet`). Timer installed and enabled; first run
+2027-01-01 00:37 UTC.

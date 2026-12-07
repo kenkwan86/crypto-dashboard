@@ -57,6 +57,21 @@ snapshots. Hourly startup also records the observed current membership when it
 changes. Effective timestamps are never backdated. Analytics applies recorded
 membership from when it was known; earlier membership is explicitly unknown.
 
+`tools/run_universe.sh` runs under `crypto-dashboard-universe.timer` on the first
+of each month at 00:37 UTC. It loads secrets like the hourly wrapper and shares
+`logs/.collect.lock` with collection and briefing (30-minute wait, exit 75 if busy).
+The collector rejects fewer than 40 rows or missing required columns, writes a
+temporary parquet then replaces the current file, and prints added/removed bases.
+Before replacement it saves the previous file to
+`data/universe-history/<UTC rebuild date>.parquet`; repeated runs that day retain
+the first backup. These backups do not imply a historical effective date; the
+separate `universe_history` observations retain their existing meaning.
+`logs/universe.log` records output; atomic `logs/universe-status.json` records
+attempt/success times, ok, candidate row count (null if unavailable), and published
+membership additions/removals. Failed attempts retain the last success time.
+A lock timeout only logs the skip and leaves the last rebuild status unchanged.
+Use the wrapper for manual rebuilds too, so they respect the shared lock.
+
 ## Backfills and operation
 
 Binance Vision supplies candles/funding/metrics; Coinalyze provides aggregated

@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly v1 crypto universe rebuild
+
+[Timer]
+OnCalendar=*-*-01 00:37:00 UTC
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

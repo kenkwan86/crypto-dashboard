@@ -6,7 +6,7 @@ Streamlit dashboard, and Claude-generated market briefings. Free data sources on
 
 ## Commands
 
-- `python -m collectors.universe` - rebuild the top-50 perp universe (monthly)
+- `tools/run_universe.sh` - rebuild the top-50 perp universe under the shared lock (`crypto-dashboard-universe.timer`, monthly on day 1 at 00:37 UTC); calls `python -m collectors.universe`
 - `python -m collectors.wallet_stream` - continuous public wallet activity stream; no credentials needed
 - `python -m collectors.hourly` - hourly collect (add `--daily` to force the options snapshot)
 - `python -m collectors.backfill.binance_vision <klines|funding|metrics> [BASE ...]`
