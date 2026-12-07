@@ -83,3 +83,35 @@ API facts checked live by the reviewer and written to `docs/hl-api-facts.md`; re
 responses in `tests_v2/fixtures/hl/`. Differences from the plan: a full 2,000-fill page
 costs 120 weight, not 25 (event-driven tick fetches stay small); `userRole` costs 60, so it
 is cached; account value is per venue; the HIP-3 oracle moves while US cash is closed.
+
+### 2026-12-07 — phase 1b: stores, locks and request budget (blocked on dependency)
+
+Implemented the 23 keyed market tables plus schema_migrations, numbered transactional
+DuckDB migrations, pandas upserts, exclusive writer admission and shared reader locks.
+Added per-job nonblocking locks (exit 75), advisory owner diagnostics, SQLite WAL app
+state with numbered migrations, and `cdash validate` initialization/count reporting.
+The shared Hyperliquid budget persists reservations and 429 cooldowns under flock;
+sleeps occur outside the lock. A rolling 60-second admission ceiling supplements the
+refilling bucket because a bucket alone permits more than 800 weight during a burst.
+Completed active minutes append one JSON line to hl-budget.log; peak_per_minute also
+includes the current minute from shared state and flushes completed usage.
+
+Checks: `.venv/bin/python -m pytest -q`: 37 passed, 2 failed. Both failures require
+missing `pytz`: DuckDB's Python conversion of TIMESTAMPTZ calls that package. A real
+`cdash validate` invocation against a new /tmp root fails for the same reason.
+`.venv/bin/ruff check .`: clean. Added 17 test cases covering schema keys, idempotence,
+migration rollback, upserts, print observation-time preservation, shared/exclusive
+contention, run-lock exit, SQLite WAL/rollback, validation, shared budget/refill,
+minute-boundary bursts, invalid weights/state, clock rollback and shared 429 backoff.
+
+Status: incomplete, stopped under the executor's new-dependency rule. Reviewer must
+add `pytz` to runtime dependencies and sync the venv, then rerun pytest, ruff and
+`CDASH_DATA=$(mktemp -d /tmp/cdash-validate-XXXXXX) .venv/bin/cdash validate` before
+accepting this step. No packages installed, lockfile changed, secrets read, network
+calls, production writes, commits or service changes. No new soak started. Apart from
+the stricter rolling-window budget, no planned scope changes; wallet/app schemas remain
+minimal for refinement in later phases. Next step: unblock and verify 1b, then continue
+phase 1 source collection and publishing.
+Reviewer: added `pytz` (DuckDB needs it for TIMESTAMPTZ), `uv sync`; 39 tests pass, ruff
+clean, `cdash validate` on a fresh root creates all 24 tables. Accepted the rolling 60 s
+ceiling on top of the token bucket (stricter than the plan, never looser).

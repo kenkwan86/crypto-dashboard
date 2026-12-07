@@ -23,11 +23,30 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 for _name, _phase in {
     "tick": 1, "collect": 2, "daily": 2, "weekly": 5, "setups": 5,
     "brief": 5, "universe": 2, "serve": 3, "backfill": 2, "import": 2,
-    "validate": 1, "backup": 1, "compact": 1,
+    "backup": 1, "compact": 1,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
     _register_stub(wallets_app, _name, 4)
+
+
+@app.command("validate")
+def validate_cmd() -> None:
+    """Initialize local stores and report counts from a locked read-only session."""
+    from cdash.store import app_db, market
+
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, "validate") as conn:
+        market.run_migrations(conn)
+    with app_db.connect(paths, write=True):
+        pass
+    with market.connect(paths, write=False) as conn:
+        as_of = conn.execute("SELECT current_timestamp").fetchone()[0]
+        typer.echo(f"Source: {paths.db_path}; as of {as_of.isoformat()}")
+        for (table,) in conn.execute("SHOW TABLES").fetchall():
+            count = conn.execute(f"SELECT count(*) FROM {market.identifier(table)}").fetchone()[0]
+            typer.echo(f"{table}: {count}")
 
 
 @app.command("paths")

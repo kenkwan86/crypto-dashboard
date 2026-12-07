@@ -25,6 +25,8 @@ dependencies = [
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.7,<3",
     "tenacity>=9.0,<10",
+    # duckdb needs it to return TIMESTAMPTZ values to Python
+    "pytz>=2024.1",
 ]
 
 [project.scripts]
