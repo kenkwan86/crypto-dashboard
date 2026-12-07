@@ -4,9 +4,8 @@ Assembles the latest metrics into a compact JSON context, runs headless Claude
 Code (`claude -p`), and saves a markdown report to briefing/reports/.
 
 Run: python -m briefing.generate
-Locally this uses the Claude Code login (Max plan) - no API key needed.
-In CI, set the CLAUDE_CODE_OAUTH_TOKEN secret (generate once with
-`claude setup-token`).
+This uses the machine's Claude Code login (Max plan) - no API key or token.
+Scheduled weekly on the VPS by tools/run_briefing.sh.
 """
 
 from __future__ import annotations
@@ -97,7 +96,9 @@ def main() -> None:
         input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=600,
     )
     if result.returncode != 0:
-        raise SystemExit(f"claude failed ({result.returncode}): {result.stderr[:500]}")
+        # claude -p reports some errors (e.g. not logged in) on stdout, not stderr.
+        detail = (result.stderr.strip() or result.stdout.strip())[:500]
+        raise SystemExit(f"claude failed ({result.returncode}): {detail}")
     body = result.stdout.strip()
     if len(body) < 200:
         raise SystemExit(f"briefing suspiciously short ({len(body)} chars): {body[:200]}")

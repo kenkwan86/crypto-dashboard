@@ -38,7 +38,7 @@ def _parse_utc(value) -> datetime:
 def sync_warning(path, now: datetime) -> str | None:
     """Message for the dashboard when the hourly git sync is failing or overdue.
 
-    Reads logs/sync-status.json written by tools/run_hourly.ps1. A missing file
+    Reads logs/sync-status.json written by tools/run_hourly.sh. A missing file
     (cloud run, fresh clone) is silent; an unreadable one warns.
     """
     path = Path(path)

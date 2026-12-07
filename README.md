@@ -6,15 +6,15 @@ stack, built entirely on free data sources.
 - **Data**: hourly funding, open interest (Binance + Bybit + Hyperliquid),
   aggregated liquidations (Coinalyze), BTC/ETH options (Deribit), 1h OHLCV.
   History backfilled from Jan 2021 via Binance Vision bulk archives.
-- **Storage**: parquet files in `data/`, queried with DuckDB. A GitHub Actions
-  cron collects hourly and commits.
+- **Storage**: parquet files in `data/` (git-ignored, local to the VPS), queried
+  with DuckDB. A systemd --user timer on the VPS collects hourly.
 - **Analytics**: rolling z-scores for funding/OI/momentum, cross-sectional
   screener, composite regime index, options term structure and 25-delta skew.
 - **Dashboard**: Streamlit (`streamlit run dashboard/app.py`).
 - **LLM layer**: `CLAUDE.md` documents schemas for ad hoc analysis with Claude
   Code; `python -m briefing.generate` writes a Claude market briefing via
   headless Claude Code (`claude -p`) - uses the Claude subscription, no API key
-  (weekly via Actions).
+  (weekly on the VPS).
 
 ## Setup
 
@@ -28,11 +28,24 @@ python -m collectors.hourly --daily
 streamlit run dashboard/app.py
 ```
 
-Secrets (GitHub Actions repo secrets; locally copy `.env.example` to `.env`):
-- `COINALYZE_API_KEY` - free at https://coinalyze.net/account/api (liquidations, aggregated OI)
-- `CLAUDE_CODE_OAUTH_TOKEN` - for the weekly briefing workflow only; generate
-  once from your Claude subscription with `claude setup-token`. Local briefings
-  just use your Claude Code login.
+Secrets: only `COINALYZE_API_KEY` (free at https://coinalyze.net/account/api;
+liquidations, aggregated OI). On the VPS it lives in
+`~/.config/crypto-dashboard/secrets.env` (mode 600); elsewhere copy `.env.example`
+to `.env`. The briefing uses the machine's Claude Code login, no token.
+
+## VPS operation
+
+GitHub Actions only runs the tests (on push or manually). Everything scheduled runs
+on the VPS as systemd --user units (linger enabled):
+
+- `crypto-dashboard-collect.timer` - hourly at :07, runs `tools/run_hourly.sh`
+  (collect every venue as writer tag `vps`, then `python -m collectors.prune`;
+  log `logs/hourly.log`, status `logs/sync-status.json`). Data is not committed.
+- `crypto-dashboard-briefing.timer` - Sunday 14:30 SGT (06:30 UTC), runs
+  `tools/run_briefing.sh` (generate, then commit and push `briefing/reports/`
+  only; log `logs/briefing.log`).
+
+Both share `logs/.collect.lock`, so the briefing waits for a running collection.
 
 See `CLAUDE.md` for schemas and commands, `docs/` for system docs.
 

@@ -64,19 +64,16 @@ OI/liquidations; Deribit provides DVOL. Only one Vision backfill may run at a ti
 because it shares a manifest. Historical funding intervals reconstructed by older
 migration scripts remain uncertain; this update does not relabel them.
 
-Before an authorized collector run, reconcile incoming tracked data with local
-changes. Tests and UI verification do not invoke collectors or load credentials.
+Tests and UI verification do not invoke collectors or load credentials.
 
 ## Hourly job and sync status
 
-`tools/run_hourly.ps1` (Task Scheduler) resolves the repository root from its own
-location, runs the collector, commits only `data/` (pathspec), then `git pull --rebase`
-and `git push`. Every git step's exit code is checked. If anything outside `data/` is
-modified, staged or untracked, the run still collects but logs `sync BLOCKED`, adds
-and commits nothing, skips pull/push and exits 1; the collected data is committed by
-the next run on a clean code tree. Any other failed step logs `sync FAILED: <step>
-exit=<code>` and exits 1 (a failed rebase is aborted first). `=== run ok ===` is
-written only when every step succeeded. Each run writes `logs/sync-status.json`
-(`last_attempt_utc`, `last_success_utc`, `ok`, `error`); the dashboard reads it
-through `collectors.run_status.sync_warning`. `tests/test_run_hourly.py` runs the
-script against temporary git repositories and needs Windows PowerShell.
+`tools/run_hourly.sh` runs hourly on the VPS from the systemd --user timer
+`crypto-dashboard-collect` (:07 each hour). It loads
+`~/.config/crypto-dashboard/secrets.env`, sets `DATA_WRITER_TAG=vps`, takes
+`logs/.collect.lock` (shared with the weekly briefing), runs the collector and, on
+success, `python -m collectors.prune`. Data stays local: `data/` is git-ignored and
+nothing is committed. Each run writes `logs/sync-status.json` (`last_attempt_utc`,
+`last_success_utc`, `ok`, `error`); the dashboard reads it through
+`collectors.run_status.sync_warning`. Exit 0 ok, 1 collector failed, 75 lock busy.
+The earlier GitHub Actions cloud collector and Windows Task Scheduler job are retired.

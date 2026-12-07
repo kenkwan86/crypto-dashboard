@@ -22,9 +22,9 @@ expander shows each expected coin/source feed, distinguishing inactive historica
 series from missing or stale current ones. A table's newest timestamp no longer
 stands in for every constituent's freshness.
 
-Every page also shows the hourly git sync health. `render_sync_status()` in
+Every page also shows the hourly collector health. `render_sync_status()` in
 `dashboard/shared.py` reads `logs/sync-status.json` (written by
-`tools/run_hourly.ps1`) through `collectors.run_status.sync_warning` and shows an
+`tools/run_hourly.sh`) through `collectors.run_status.sync_warning` and shows an
 `st.error` when the last run failed (naming the error and the last success, or
 "never succeeded"), when the last success is over 3 hours old, or when the file is
 unreadable. A missing file (cloud, fresh clone) is silent. `render_freshness()`
@@ -32,7 +32,9 @@ calls it; Regime, Research and Coin Detail call it directly after the title.
 
 ## Briefing
 
-`python -m briefing.generate` still uses the existing authenticated model CLI.
+`python -m briefing.generate` uses the machine's Claude Code login (`claude -p`).
+On the VPS the `crypto-dashboard-briefing` timer runs it every Sunday 14:30 SGT
+through `tools/run_briefing.sh`, which commits and pushes only `briefing/reports/`.
 `analytics/snapshot.py` supplies the same facts used on the homepage. It removes
 stale or invalid current observations before model invocation and carries units,
 observation timestamps, source labels and exclusion reasons. Legacy options

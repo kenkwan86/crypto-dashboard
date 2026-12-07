@@ -59,9 +59,9 @@ def append_parquet(df: pd.DataFrame, table: str) -> int:
     """Append rows to data/<table>/<year>-<tag>.parquet with dedupe (within the
     tag file). Returns rows added.
 
-    The tag (DATA_WRITER_TAG, default "local"; the cloud workflow sets "cloud")
-    keeps each writer in its own files so the GitHub Actions collector and the
-    PC collector never git-conflict on the same parquet. Loaders read
+    The tag (DATA_WRITER_TAG, default "local"; the VPS runner sets "vps"; the
+    retired GitHub and PC writers used "cloud" and "local") keeps each writer
+    in its own files. Loaders read
     data/<table>/*.parquet and dedupe across files."""
     if df.empty:
         return 0

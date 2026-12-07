@@ -74,12 +74,11 @@ from current rankings; historical plots remain accessible.
 
 ## Collection and operation
 
-The documented hybrid deployment uses GitHub Actions for reachable Hyperliquid
-and Coinalyze sources and a Windows scheduled job for the full source set.
-Binance/Bybit/Deribit access is location-dependent; inspect failures rather than
-assuming all venues ran. Keep per-writer files separate. Before an authorized
-collection run, reconcile incoming tracked data and local changes; do not pull
-over unreviewed local work.
+Collection runs on the Singapore VPS (systemd --user timer
+`crypto-dashboard-collect`, `tools/run_hourly.sh`, writer tag `vps`) for the full
+source set; `data/` is git-ignored and local to the VPS. GitHub Actions runs tests
+only. Binance/Bybit/Deribit access is location-dependent; inspect failures rather
+than assuming all venues ran. Keep per-writer files separate.
 
 Hyperliquid construction limits market loading to swaps with
 `{"options": {"fetchMarkets": {"types": ["swap"]}}}`. Preserve the perpetual

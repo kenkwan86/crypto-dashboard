@@ -6,3 +6,5 @@ __pycache__/
 scratch/
 *.tmp
 logs/
+# Collected parquet lives only on the VPS (restic backs it up); never commit it.
+data/

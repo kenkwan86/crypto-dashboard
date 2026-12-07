@@ -23,8 +23,8 @@ DERIBIT = "https://www.deribit.com/api/v2"
 # Catch-up sweep: when the newest stored row for a (table, exchange) is older
 # than SWEEP_MAX_AGE, the next run pages 48h of history so a missed run is
 # repaired. Budget: ONE shared deadline for both sweeps (created at the top of
-# main) so their combined runtime stays well inside the 15-minute workflow
-# timeout (.github/workflows/hourly.yml); each sweep abandons with a printed
+# main) so their combined runtime stays well inside the hourly schedule
+# (systemd timer crypto-dashboard-collect); each sweep abandons with a printed
 # warning when the deadline passes.
 SWEEP_MAX_AGE = pd.Timedelta(minutes=90)
 SWEEP_WINDOW = pd.Timedelta(hours=48)

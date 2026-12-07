@@ -50,14 +50,15 @@ Prefer the helpers in `analytics/data_access.py`.
 
 ## Gotchas
 
-- Binance/Bybit/Deribit geo-block US IPs; GitHub-hosted runners are US-based. The cloud workflow only collects Coinalyze aggregates + Hyperliquid; the PC Task Scheduler job ("CryptoDashboardHourly", tools/run_hourly.ps1) collects the full set. Writers append to `<year>-<tag>.parquet` (cloud vs local) to avoid git conflicts; loaders dedupe across files - never read the parquet directly without deduping on the table keys.
+- Binance/Bybit/Deribit geo-block US IPs. Collection runs on the Singapore VPS (systemd --user timer `crypto-dashboard-collect`, `tools/run_hourly.sh`), which reaches every venue. Writers append to `<year>-<tag>.parquet`; the VPS writes tag `vps`, and the retired GitHub (`cloud`) and PC (`local`) writer files remain as history. Loaders dedupe across files - never read the parquet directly without deduping on the table keys.
 
 - ccxt hyperliquid spot-market parsing is broken; always construct it with `{"options": {"fetchMarkets": {"types": ["swap"]}}}`.
 - Binance/Bybit `fetch_open_interest` returns contracts only; convert to USD with the last price (done in `collectors/hourly.py`).
 - Binance lists tokenized stocks/commodities as perps; the universe filter keeps only `underlyingType == "COIN"`.
 - Binance REST OI history is capped at 30 days — that's why hourly self-collection matters. The hourly collector also runs a 48h catch-up sweep (funding on every venue with `fetchFundingRateHistory`, OI on Binance only) whenever the newest stored row for a table is over 90 minutes old. Bybit and Hyperliquid expose no usable OI history endpoint, so their OI gaps stay unfillable.
 - All parquet appends dedupe on the keys in `collectors/common.py:TABLE_KEYS`; re-running anything is safe.
-- The GitHub Actions workflows commit data; local work should `git pull` before running collectors to avoid conflicts.
+- `data/` is git-ignored and exists only on the VPS (backed up by restic). Nothing commits data; GitHub Actions only runs tests. The weekly briefing (`crypto-dashboard-briefing` timer, `tools/run_briefing.sh`) commits only `briefing/reports/`.
+- `python -m collectors.prune` (run after each collection) deletes write-only leftovers: `data/_backfill_manifest.json` and other writers' `collection_health/latest-*.json`.
 
 System docs live in `docs/`, one file per system.
 
