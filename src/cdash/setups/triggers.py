@@ -361,7 +361,8 @@ def triggers_S8(conn, start, end, now):
             continue
         frame = frame.set_index('available')
         premium = frame.mark_px / frame.oracle_px.where(frame.oracle_px.gt(0)) - 1
-        mask = frame.at_oi_cap.eq(True) & premium.mul(10000).ge(registration('S8').trigger.thresholds['premium_bp'].value)
+        mask = (frame.at_oi_cap.eq(True) & premium.mul(10000).ge(
+            registration('S8').trigger.thresholds['premium_bp'].value)).fillna(False).astype(bool)
         if instrument.dex not in (None, '', 'main'):
             # Same rule as before, but the calendar is only consulted for rows that triggered.
             flags = mask.to_numpy().copy()
