@@ -1,0 +1,9 @@
+{
+  "note": "Synthetic known positions at the first recorded sample hour. Prices are rounded implied prices from that sample, not independently observed market prices; tolerance allows USDC rounding.",
+  "positions": [
+    {"coin": "BTC", "size": 0.00429, "price": 60196},
+    {"coin": "ETH", "size": 0.296, "price": 1662},
+    {"coin": "xyz:XYZ100", "size": 0.2782, "price": 27004},
+    {"coin": "xyz:NVDA", "size": -8.93, "price": 151.33}
+  ]
+}

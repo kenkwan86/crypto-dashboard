@@ -20,6 +20,7 @@ from cdash.sources.hyperliquid import Hyperliquid, SourceFailure, request_weight
 from cdash.store import app_db, market
 from cdash.wallets.common import milliseconds, order_id, perp_fills, segment_of, ts
 from cdash.wallets.fetch import WalletFetcher
+from cdash.wallets.funding import estimate_funding
 from cdash.wallets.metrics import metrics
 from cdash.wallets.pnl import daily_series
 from cdash.wallets.trips import round_trips
@@ -49,6 +50,8 @@ class WalletConfig(BaseModel):
     minimum_hold_hours: float = Field(2, ge=2)
     control_per_segment: int = Field(25, ge=0, le=25)
     scoring_weight_per_minute: int = Field(400, ge=120, le=400)
+    max_weight_per_run: int = Field(120000, ge=120)
+    rescreen_notional_multiplier: float = Field(2, gt=1)
     window_days: int = Field(30, ge=30, le=30)
 
     @field_validator('vaults')
@@ -86,6 +89,27 @@ class PacedBudget:
         return self.shared.backoff_429(*args)
 
 
+class RunExhausted(Exception):
+    """The next response's maximum cost cannot fit in the remaining run budget."""
+
+
+class RunBudget:
+    def __init__(self, shared, maximum):
+        self.shared, self.maximum, self.spent = shared, maximum, 0
+
+    def begin_request(self, kind):
+        maximum_rows = {'userFills': 2000, 'userFillsByTime': 2000, 'userFunding': 500}
+        if self.spent + request_weight(kind, maximum_rows.get(kind, 0)) > self.maximum:
+            raise RunExhausted
+
+    def take(self, weight):
+        self.shared.take(weight)
+        self.spent += weight
+
+    def backoff_429(self, *args):
+        return self.shared.backoff_429(*args)
+
+
 def pool(conn, pins, *, now, config):
     now = timestamp(now)
     rows = conn.execute('''SELECT address FROM wallet_activity WHERE date >= ? AND date <= ?
@@ -105,7 +129,7 @@ def pool(conn, pins, *, now, config):
             if value is not None and value >= config.leaderboard_account_value and score is not None:
                 eligible.append((float(score), address.lower()))
         for _, address in sorted(eligible, key=lambda r: (-r[0], r[1]))[:count]:
-            result.setdefault(address, 'leaderboard')
+            result[address] = 'leaderboard'
     result.update({p: 'pinned' for p in pins})
     return result
 
@@ -146,7 +170,7 @@ def rank(rows, config):
                    control_cohort=False)
     for segment in SEGMENTS:
         group = [r for r in rows if r['segment'] == segment]
-        trad = [r for r in group if r['class'] != 'mm_hft' and
+        trad = [r for r in group if not r['metrics'].get('screened_out') and r['class'] != 'mm_hft' and
                 r['metrics']['realized_pnl'] > 0 and r['metrics']['trips_closed'] >= 5 and
                 r['metrics'].get('maker_share') is not None and
                 r['metrics']['maker_share'] < .6]
@@ -156,7 +180,7 @@ def rank(rows, config):
         quality, components = [], []
         for row in group:
             m = row['metrics']
-            if (row['class'] != 'directional' or row['underwater'] or
+            if (m.get('screened_out') or row['class'] != 'directional' or row['underwater'] or
                     m['trips_closed'] < config.quality_trips or
                     m['active_days'] < config.quality_active_days or m['pnl'] < config.quality_pnl):
                 continue
@@ -207,7 +231,7 @@ def select_sets(rows, pins, cohort, *, now, config, market_venues):
                 row['quality_rank'] <= config.followed_per_segment and
                 (m.get('median_holding_hours') or 0) >= config.minimum_hold_hours)
         if cohort is None:
-            candidates = [r for r in group if r['class'] == 'directional' and not r['followed']]
+            candidates = [r for r in group if r['class'] == 'directional' and not r['metrics'].get('screened_out') and not r['followed']]
             candidates.sort(key=lambda r: hashlib.sha256(
                 f'{now:%Y-%m}:{segment}:{r["address"]}'.encode()).digest())
             chosen = {r['address'] for r in candidates[:config.control_per_segment]}
@@ -271,7 +295,7 @@ def _inputs(paths, address, now):
     return fills, funding, accounts, venues, cache, benchmarks
 
 
-def score_wallet(paths, address, discovery, *, now, config, client, historical=False):
+def score_wallet(paths, address, discovery, *, now, config, client, historical=False, privileged=False):
     start = now.normalize() - pd.Timedelta(days=config.window_days - 1)
     old, old_funding, previous, activity, cached, benchmarks = _inputs(paths, address, now)
     cache = {}
@@ -295,6 +319,37 @@ def score_wallet(paths, address, discovery, *, now, config, client, historical=F
     page = None
     is_mm = screen(initial, now=now, config=config)
     fills = perp_fills([*old, *initial], now=now)
+    window = [r for r in fills if r['time'] >= milliseconds(start)]
+    reason = 'mm_hft' if is_mm else None
+    complete_screen = len(raw_page) < 2000 or (initial and initial[0]['time'] <= milliseconds(start))
+    screen_trips = [] if is_mm else round_trips(address, window, now=now)
+    closed = sum(t['close_ts'] is not None and not t['partial'] and not t['coverage_gap']
+                 for t in screen_trips)
+    days = len({ts(r['time']).date() for r in window})
+    if not old and not privileged and complete_screen and not reason:
+        if not window:
+            reason = 'no_activity_in_window'
+        elif closed < config.quality_trips:
+            reason = 'fewer_than_10_closed_trips'
+        elif days < config.quality_active_days:
+            reason = 'fewer_than_10_active_days'
+    if reason:
+        segments = {segment_of(r['coin']) for r in fills} or {'crypto'}
+        values = dict(screened_out=reason, screen_scope='wallet newest fill page',
+                      trips_closed=None if is_mm else closed, active_days=days,
+                      realized_pnl=sum(r['closedPnl'] for r in window), pnl=None,
+                      maker_share=(sum(r['px']*r['sz'] for r in window if not r['crossed']) /
+                                   sum(r['px']*r['sz'] for r in window)) if window else None,
+                      distinct_orders=len({order_id(r) for r in window}),
+                      funding_source='not_fetched_screened_out')
+        scores = [dict(date=now.date(), as_of=now, address=address, segment=segment,
+                       metrics=dict(values), **{'class': 'mm_hft' if is_mm else 'directional'},
+                       underwater=False, venue_count=max(1, len({r['coin'].split(':')[0]
+                           if ':' in r['coin'] else '' for r in fills})), ceiling_hit=False)
+                  for segment in sorted(segments)]
+        return dict(wallet=dict(address=address, last_seen_at=now, discovery_source=discovery,
+                                **{'class': scores[0]['class']}), scores=scores,
+                    fills=[], funding=[], trips=[], daily=[], positions=[], accounts=[], incomplete=False)
     coins = {r['coin'] for r in fills} | {r[0].removeprefix('hl:') for r in activity}
     venues = {c.split(':')[0] if ':' in c else '' for c in coins} or {''}
     venues.update(previous.dex.unique() if not previous.empty else [])
@@ -326,13 +381,24 @@ def score_wallet(paths, address, discovery, *, now, config, client, historical=F
         if not old and len(raw_page) >= 2000 and (not initial or min(r['time'] for r in initial) > milliseconds(start)):
             page = fetcher.fills_since(address, milliseconds(start))
             fills = perp_fills([*fills, *page.rows], now=now)
-        funds = fetcher.funding_since(address, max(
-            [milliseconds(start), *(int(r['time']) for r in old_funding)]))
-        if not funds.complete:
-            raise SourceFailure('Funding coverage incomplete')
-        funding = [*old_funding, *funds.rows]
+        with market.connect(paths) as conn:
+            funding, missing = estimate_funding(conn, fills, start=start, now=now)
+        missing.extend(sorted({p['instrument'].removeprefix('hl:') + ': position_history'
+                               for a in accounts for p in a['positions'] if p['size']
+                               and p['instrument'].removeprefix('hl:') not in {r['coin'] for r in fills}}))
+        funding_source = 'estimated_from_positions'
+        if privileged or missing:
+            # Estimated rows are never treated as an API paging cursor.
+            actual = [r for r in old_funding if r.get('source') != 'estimated_from_positions']
+            funds = fetcher.funding_since(address, max(
+                [milliseconds(start), *(int(r['time']) for r in actual)]))
+            if not funds.complete:
+                raise SourceFailure('Funding coverage incomplete')
+            funding = [*actual, *funds.rows]
+            funding_source = 'userFunding: ' + ('followed_or_pinned' if privileged else
+                                               'missing_history ' + ', '.join(missing))
     else:
-        funding = old_funding
+        funding, missing, funding_source = [], [], 'not_fetched_screened_out'
     # Paging may reveal another venue; fetch it before computing segment totals.
     more = {r['coin'].split(':')[0] if ':' in r['coin'] else '' for r in fills} - venues
     if more and historical:
@@ -388,6 +454,8 @@ def score_wallet(paths, address, discovery, *, now, config, client, historical=F
         m = metrics(trips, frame, fills, now=now, segment=segment, benchmark=returns,
                     average_exposure=exposure or None, end_unrealized=unrealized,
                     account_value=value)
+        m['funding_source'] = funding_source
+        m['funding_missing_history'] = missing
         m['market_adjusted_sharpe'] = None
         if m['beta'] is not None and returns is not None:
             adjusted = frame.pnl.to_numpy() - m['beta'] * exposure * returns.reindex(frame.date).to_numpy()
@@ -499,6 +567,43 @@ def persistence(conn, now):
     _put(conn, 'wallet_rank_persistence', rows, ['date', 'segment'])
 
 
+def schedule(conn, candidates, pins, *, now, config):
+    """Priority tiers, then oldest coverage, then source rank; fresh screens cool down."""
+    latest = conn.execute("""SELECT address, as_of, metrics, followed, control_cohort
+        FROM wallet_scores WHERE as_of<=? QUALIFY row_number() OVER
+        (PARTITION BY address ORDER BY as_of DESC, followed DESC, control_cohort DESC)=1""", [now]).fetchall()
+    prior = {a: (timestamp(t), json.loads(m or '{}'), f, c) for a, t, m, f, c in latest}
+    activity_rows = conn.execute("""SELECT address, sum(notional_usd), max(last_ts) FROM wallet_activity
+        WHERE date>=? AND date<=? AND (last_ts IS NULL OR last_ts<=?) GROUP BY address""",
+        [(now-pd.Timedelta(days=6)).date(), now.date(), now]).fetchall()
+    activity = {a: value for a, value, _ in activity_rows}
+    last_active = {a: at for a, _, at in activity_rows}
+    board = {a: float(json.loads(w or '{}').get('month', {}).get('pnl') or 0)
+             for a, w in conn.execute("""SELECT address, windows FROM leaderboard_daily
+                 WHERE date=(SELECT max(date) FROM leaderboard_daily WHERE date<=?
+                     AND (observed_at IS NULL OR observed_at<=?))
+                 AND (observed_at IS NULL OR observed_at<=?)""",
+                 [now.date(), now, now]).fetchall()}
+    privileged = pins | {a for a, (_, _, f, _) in prior.items() if f}
+    tracked = privileged | {a for a, (_, _, _, c) in prior.items() if c}
+    for a in tracked:
+        candidates.setdefault(a, 'previously followed or control')
+    cooling = set()
+    for a, (when, m, _, _) in prior.items():
+        newly_active = (last_active.get(a) is not None and last_active[a] > when
+                        and activity.get(a, 0) >= max(config.stream_notional,
+                            m.get('screen_notional', 0)) * config.rescreen_notional_multiplier)
+        if (a not in pins and m.get('screened_out') and when > now-pd.Timedelta(days=7)
+                and not newly_active):
+            cooling.add(a)
+    def priority(a):
+        tier = 0 if a in pins else 1 if a in tracked or candidates[a] == 'control cohort' else 2 if candidates[a] == 'leaderboard' else 3
+        # Unvisited and older wallets lead each tier so daily caps rotate coverage.
+        last = prior[a][0] if a in prior else pd.Timestamp('1970-01-01', tz='UTC')
+        return tier, last, -board.get(a, 0) if tier == 2 else -activity.get(a, 0), a
+    return sorted(set(candidates)-cooling, key=priority), privileged, activity, cooling
+
+
 def score(paths, *, now, limit=None, config=None, client=None, historical=False):
     now, config = timestamp(now), config or load_config()
     paths.ensure()
@@ -515,22 +620,40 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
                 candidates.setdefault(address, 'control cohort')
             done = {r[0] for r in conn.execute('SELECT address FROM wallet_score_progress WHERE as_of=?',
                                               [now]).fetchall()}
-        pending = sorted(set(candidates) - done)
+            ordered, privileged, activity, cooling = schedule(conn, candidates, pins, now=now, config=config)
+        pending = [a for a in ordered if a not in done]
         if limit is not None:
             pending = pending[:limit]
         own = client is None
         client = client or Hyperliquid(PacedBudget(Budget(paths), config.scoring_weight_per_minute))
+        original_budget = client.budget
+        budget = client.budget = RunBudget(original_budget, config.max_weight_per_run)
         failed, batch = False, []
+        scored = screened = 0
+        costs = {'screened': [], 'scored': []}
         try:
             for address in pending:
+                before = budget.spent
                 try:
                     result = score_wallet(paths, address, candidates[address], now=now,
-                                          config=config, client=client, historical=historical)
+                                          config=config, client=client, historical=historical,
+                                          privileged=address in privileged)
+                except RunExhausted:
+                    break
                 except (SourceFailure, ValueError, KeyError, TypeError):
                     failed = True
                     with market.write_session(paths, 'wallets-score') as conn:
                         _event(conn, now, address, 'Wallet fetch or validation failed; score unavailable')
                     continue
+                finally:
+                    LOG.info('Wallet %s spent %s HL weight as of %s', address, budget.spent-before, now)
+                rejected = any(r['metrics'].get('screened_out') for r in result['scores'])
+                costs['screened' if rejected else 'scored'].append(budget.spent-before)
+                screened += int(rejected)
+                scored += int(not rejected)
+                for row in result['scores']:
+                    row['metrics']['weight_spent'] = budget.spent-before
+                    row['metrics']['screen_notional'] = activity.get(address, 0)
                 failed = failed or result['incomplete']
                 batch.append(result)
                 if len(batch) >= 20:
@@ -539,6 +662,7 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
             if batch:
                 commit_batch(paths, batch, now)
         finally:
+            client.budget = original_budget
             if own:
                 client.close()
         with market.write_session(paths, 'wallets-score') as conn:
@@ -577,10 +701,15 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
             except BaseException:
                 conn.execute('ROLLBACK')
                 raise
+            summary = dict(pool_size=len(candidates), scored=scored, screened_out=screened,
+                           cached_screens=len(set(candidates) & cooling),
+                           deferred=len(set(candidates)-completed-cooling), weight_spent=budget.spent,
+                           average_weight={k: sum(v)/len(v) if v else None for k, v in costs.items()})
+            LOG.info('Wallet scoring as of %s; HL request weights: %s', now, summary)
             _put(conn, 'runs', [dict(run_id='wallets-score:' + now.isoformat(),
                  job='wallets-score', started_at=now, finished_at=pd.Timestamp.now(tz='UTC'),
                  status='degraded' if failed else 'ok',
-                 stages=_json({'score': {'status': 'degraded' if failed else 'ok', 'rows': len(rows)}}),
+                 stages=_json({'score': {'status': 'degraded' if failed else 'ok', 'rows': len(rows), **summary}}),
                  rows=_json({'wallet_scores': len(rows)}))], ['run_id'])
             artifacts, notes = build(conn, paths, now, 'wallets-score:' + now.isoformat(), {})
             for name in ('wallet_scores', 'wallet_rank_persistence'):
@@ -588,6 +717,6 @@ def score(paths, *, now, limit=None, config=None, client=None, historical=False)
                 frame['source'] = 'Hyperliquid / stored wallet observations'
                 frame['published_as_of'] = now
                 artifacts[name] = Artifact('history', frame)
-            notes['wallet_scores'] = 'Ranks are descriptive; only events after as_of are out of sample. Missing initial marks cannot qualify for quality ranks.'
+            notes['wallet_scores'] = _json(summary) + ' Ranks are descriptive; only events after as_of are out of sample. Missing initial marks cannot qualify for quality ranks.'
             publish(paths, artifacts, now, notes=notes)
         return 3 if failed else 0

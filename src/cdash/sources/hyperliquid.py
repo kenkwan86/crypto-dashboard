@@ -105,6 +105,8 @@ class Hyperliquid:
 
     def request(self, kind, *, parser=lambda value: value, **parameters):
         for attempt in range(self.attempts):
+            if hasattr(self.budget, 'begin_request'):
+                self.budget.begin_request(kind)
             self.budget.take(request_weight(kind))
             try:
                 if kind == 'leaderboard':

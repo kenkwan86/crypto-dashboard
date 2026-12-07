@@ -18,3 +18,5 @@ minimum_hold_hours: 2
 control_per_segment: 25
 scoring_weight_per_minute: 400
 window_days: 30
+max_weight_per_run: 120000
+rescreen_notional_multiplier: 2

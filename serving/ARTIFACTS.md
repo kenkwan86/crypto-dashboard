@@ -187,3 +187,28 @@ This is the opening fill ID plus `:carry` for an already-open inferred leg or `:
 for a new leg; the discriminator preserves both sides of a flip at a coverage gap.
 Multiple distinct trips in one millisecond therefore survive persistence. Suspended
 control members remain in the monthly cohort table and carry an explicit metrics flag.
+
+Scoring cost controls (4c follow-up): new candidates receive one newest-fill screen
+before account, role or funding requests. `metrics.screened_out` records rejection;
+these rows cannot rank or join the control cohort. Screens expire after seven days;
+pins bypass the cooldown, and activity newer than the screen can reopen it when
+seven-day notional reaches twice the larger of $25,000 and the screen's notional
+(`rescreen_notional_multiplier` in `config/wallets.yaml`). MM/HFT screens store no
+fills, trips, funding or account snapshots.
+
+Funding normally uses hourly positions reconstructed from fills and stored hourly
+rates, labelled `funding_source: estimated_from_positions`. Prices use an oracle or
+mark at/before the hour (at most one hour old), or a closed hourly candle. Missing
+rates/prices, position gaps or holdings without fill history use `userFunding` paging,
+with the affected coins/reasons in metrics; followed/pinned wallets also use that
+endpoint. Estimated rows never become an actual-funding paging cursor.
+
+`max_weight_per_run` defaults to 120,000, alongside the existing 400/minute pacing
+and shared 800/minute bucket. Admission reserves the maximum response size before
+each request/retry; actual base and row weights are counted. An interrupted wallet
+remains unscored and is retried next run. Priority tiers are pins, previously followed
+and control, leaderboard, then stream; oldest coverage leads within each tier to
+rotate the tail, followed by 30-day leaderboard PnL or seven-day stream notional.
+The run stage and published wallet-score notes report pool size, scored, screened,
+cached screens, deferred and weight spent, plus observed average cost per outcome.
+Per-wallet metrics and logs carry actual weight spent and scoring time.

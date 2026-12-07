@@ -61,8 +61,7 @@ def test_tick_rollback_retains_batch(monkeypatch):
     monkeypatch.setattr(pipeline, 'publish', lambda *args: (_ for _ in ()).throw(RuntimeError('stop')))
     client, _ = make_client(handler)
     try:
-        with pytest.raises(RuntimeError, match='stop'):
-            tick(paths, NOW, client=client)
+        assert tick(paths, NOW, client=client) == 1
         assert pending.exists()
         with market.connect(paths) as conn:
             for table in ('wallet_activity', 'wallets', 'wallet_seen', 'spool_ingested'):

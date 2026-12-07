@@ -43,6 +43,11 @@ def candidate(paths, address='0xstream', day=None):
             VALUES (?, ?, 'hl:BTC', 30000, ?)''', [day or NOW.date(), address, day or NOW])
 
 
+def pin(paths, address='0xstream'):
+    with app_db.connect(paths, write=True) as conn:
+        conn.execute('INSERT INTO pinned_wallets VALUES (?, ?)', [address, NOW.isoformat()])
+
+
 def row(address='a', segment='crypto', **changes):
     result = dict(address=address, segment=segment, **{'class': 'directional'},
                   underwater=False, venue_count=1, metrics=dict(
@@ -137,6 +142,7 @@ def client_for(calls):
 def test_scoring_resume_incremental_role_and_persistence():
     paths = setup()
     candidate(paths)
+    pin(paths)
     calls = []
     with_client = client_for(calls)
     assert score(paths, now=NOW, client=with_client) == 0
@@ -241,6 +247,7 @@ def test_full_scoring_produces_both_rankings_with_observed_marks():
 def test_historical_score_never_backdates_current_positions():
     paths = setup()
     candidate(paths)
+    pin(paths)
     calls = []
     client = client_for(calls)
     assert score(paths, now=NOW, client=client, historical=True) == 3
@@ -303,13 +310,13 @@ def test_recorded_screen_fetches_outside_write_lock():
     with market.write_session(paths, 'test') as conn:
         conn.execute('UPDATE wallet_activity SET date=?,last_ts=?', [observed.date(), observed])
     assert score(paths, now=observed, client=client) in {0, 3}
-    assert 'userFills' in calls and 'clearinghouseState' in calls
+    assert calls == ['userFills']
     with market.connect(paths) as conn:
         assert conn.execute('SELECT count(*) FROM wallet_scores').fetchone()[0] > 0
     client.close()
 
 
-def test_early_exit_for_order_hft_and_durable_role_ttl():
+def test_early_exit_for_order_hft_and_rescreen_after_cooldown():
     paths = setup()
     candidate(paths)
     calls = []
@@ -329,13 +336,14 @@ def test_early_exit_for_order_hft_and_durable_role_ttl():
     client = Hyperliquid(BudgetSpy(), transport=httpx.MockTransport(handle))
     assert score(paths, now=NOW, client=client) in {0, 3}
     with market.connect(paths) as conn:
-        assert conn.execute('SELECT class,role FROM wallets').fetchone() == ('vault', 'vault')
+        assert conn.execute('SELECT class,role FROM wallets').fetchone() == ('mm_hft', None)
+        assert conn.execute('SELECT count(*) FROM wallet_trips').fetchone()[0] == 0
+    assert calls == ['userFills']
     with market.write_session(paths, 'test') as conn:
         conn.execute('UPDATE wallet_activity SET date=?,last_ts=?',
                      [(NOW+pd.Timedelta(days=30)).date(), NOW+pd.Timedelta(days=30)])
     assert score(paths, now=NOW+pd.Timedelta(days=30), client=client) in {0, 3}
-    assert calls.count('userRole') == 2
-    assert calls.count('userFillsByTime') == 1
+    assert calls == ['userFills', 'userFills']
     client.close()
 
 
@@ -347,3 +355,216 @@ def test_quality_percentiles_and_segment_independence():
     rank(rows, cfg)
     assert [r['quality_rank'] for r in rows] == [1, 2, 1]
     assert [r['tradytics_rank'] for r in rows] == [1, 2, 1]
+
+
+def test_screen_cooldown_activity_override_and_pin():
+    from cdash.logging import setup_logging
+
+    paths = setup()
+    candidate(paths)
+    calls = []
+    client = client_for(calls)
+    setup_logging('wallets-score', paths=paths)
+    assert score(paths, now=NOW, client=client) == 0
+    assert [c['type'] for c in calls] == ['userFills']
+    assert 'spent 21 HL weight' in (paths.logs/'wallets-score.log').read_text()
+    with market.connect(paths) as conn:
+        m = json.loads(conn.execute('SELECT metrics FROM wallet_scores').fetchone()[0])
+        assert m['screened_out'] == 'fewer_than_10_closed_trips'
+        assert m['weight_spent'] == 21
+    assert score(paths, now=NOW+pd.Timedelta(days=1), client=client) == 0
+    assert len(calls) == 1
+    candidate(paths, day=NOW+pd.Timedelta(days=1))
+    assert score(paths, now=NOW+pd.Timedelta(days=1), client=client) == 0
+    assert len(calls) == 2
+    pin(paths)
+    assert score(paths, now=NOW+pd.Timedelta(days=2), client=client) == 0
+    assert 'clearinghouseState' in [c['type'] for c in calls]
+    client.close()
+
+
+def test_priority_cap_rolling_coverage_and_artifact_notes():
+    paths = setup()
+    for a in ['pin', 'follow', 'control', 'leader', 'stream', 'tail']:
+        candidate(paths, a)
+    pin(paths, 'pin')
+    with market.write_session(paths, 'test') as conn:
+        for a, f, c in [('follow', True, False), ('control', False, True)]:
+            conn.execute('''INSERT INTO wallet_scores(date,address,segment,as_of,metrics,followed,control_cohort)
+                VALUES (?,?,'crypto',?,'{}',?,?)''', [NOW.date(), a, NOW-pd.Timedelta(days=1), f, c])
+        conn.execute('''INSERT INTO leaderboard_daily(date,address,account_value,windows,observed_at)
+            VALUES (?,'leader',20000,?,?)''', [NOW.date(), json.dumps({'month': {'pnl': 500}}), NOW])
+        conn.execute("UPDATE wallet_activity SET notional_usd=40000 WHERE address='stream'")
+    calls = []
+    def handle(request):
+        data = json.loads(request.content)
+        calls.append((data['user'], data['type']))
+        return httpx.Response(200, json=[fill(i, time=NOW.value//1000000) for i in range(2000)])
+    client = Hyperliquid(BudgetSpy(), transport=httpx.MockTransport(handle))
+    cfg = load_config().model_copy(update={'max_weight_per_run': 600})
+    assert score(paths, now=NOW, client=client, config=cfg) == 0
+    assert calls == [(a, 'userFills') for a in ['pin', 'control', 'follow', 'leader', 'stream']]
+    with market.connect(paths) as conn:
+        stage = json.loads(conn.execute("SELECT stages FROM runs WHERE job='wallets-score'").fetchone()[0])['score']
+        assert {k: stage[k] for k in ('pool_size', 'scored', 'screened_out', 'deferred', 'weight_spent')} == dict(
+            pool_size=6, scored=0, screened_out=5, deferred=1, weight_spent=600)
+    manifest = json.loads((paths.current/'manifest.json').read_text())
+    assert 'deferred' in json.dumps(manifest)
+    assert score(paths, now=NOW+pd.Timedelta(days=1), client=client, config=cfg) == 0
+    assert ('tail', 'userFills') in calls[5:]
+    client.close()
+
+
+def test_funding_estimate_matches_recorded_payments_and_missing_history():
+    from pathlib import Path
+
+    from cdash.wallets.funding import estimate_funding
+    fixtures = Path(__file__).parent/'fixtures/hl'
+    recorded = json.loads((fixtures/'userFunding_sample.json').read_text())[:4]
+    known = json.loads((fixtures/'funding_positions_synthetic.json').read_text())['positions']
+    hour = pd.Timestamp(recorded[0]['time'], unit='ms', tz='UTC').floor('h')
+    paths = setup()
+    fills = []
+    with market.write_session(paths, 'test') as conn:
+        for i, (position, payment) in enumerate(zip(known, recorded, strict=True)):
+            coin, size, price = position['coin'], position['size'], position['price']
+            fills.append({**fill(i, time=(hour-pd.Timedelta(minutes=30)).value//1000000),
+                          'coin': coin, 'sz': abs(size), 'side': 'B' if size > 0 else 'A'})
+            conn.execute('INSERT INTO funding(instrument_id,ts,rate,interval_h) VALUES (?,?,?,1)',
+                         ['hl:'+coin, hour, float(payment['delta']['fundingRate'])])
+            conn.execute('INSERT INTO market_snapshots(instrument_id,ts,oracle_px) VALUES (?,?,?)',
+                         ['hl:'+coin, hour, price])
+        result, missing = estimate_funding(conn, fills, start=hour, now=hour)
+        assert missing == []
+        actual = {r['delta']['coin']: r['delta']['usdc'] for r in result}
+        for payment in recorded:
+            assert actual[payment['delta']['coin']] == pytest.approx(float(payment['delta']['usdc']), abs=.000002)
+        conn.execute("DELETE FROM funding WHERE instrument_id='hl:BTC'")
+        _, missing = estimate_funding(conn, fills, start=hour, now=hour)
+        assert missing == ['BTC: funding_rate']
+
+
+def test_estimate_avoids_funding_request_and_names_fallback():
+    paths = setup()
+    candidate(paths)
+    fills = []
+    start = NOW.normalize()-pd.Timedelta(days=29)
+    with market.write_session(paths, 'test') as conn:
+        for i in range(10):
+            at = start+pd.Timedelta(days=i, minutes=30)
+            fills.extend([fill(i*2, time=at.value//1000000),
+                          fill(i*2+1, time=(at+pd.Timedelta(hours=1)).value//1000000,
+                               start=1, side='A', pnl=100)])
+            hour = at.ceil('h')
+            conn.execute("INSERT INTO funding(instrument_id,ts,rate,interval_h) VALUES ('hl:BTC',?,.00001,1)", [hour])
+            conn.execute("INSERT INTO market_snapshots(instrument_id,ts,mark_px) VALUES ('hl:BTC',?,100)", [hour])
+    calls = []
+    def handle(request):
+        kind = json.loads(request.content)['type']
+        calls.append(kind)
+        return httpx.Response(200, json=fills if kind.startswith('userFills') else
+                              [] if kind == 'userFunding' else {'role': 'user'} if kind == 'userRole' else
+                              {'assetPositions': [], 'marginSummary': {'accountValue': '20000'}})
+    client = Hyperliquid(BudgetSpy(), transport=httpx.MockTransport(handle))
+    assert score(paths, now=NOW, client=client) == 0
+    assert calls == ['userFills', 'clearinghouseState', 'userRole']
+    with market.write_session(paths, 'test') as conn:
+        m = json.loads(conn.execute('SELECT metrics FROM wallet_scores').fetchone()[0])
+        assert m['funding_source'] == 'estimated_from_positions'
+        assert m['weight_spent'] == 83
+        conn.execute("DELETE FROM funding WHERE instrument_id='hl:BTC'")
+    assert score(paths, now=NOW+pd.Timedelta(days=1), client=client) == 0
+    assert calls[-1] == 'userFunding'
+    with market.connect(paths) as conn:
+        m = json.loads(conn.execute('SELECT metrics FROM wallet_scores ORDER BY as_of DESC LIMIT 1').fetchone()[0])
+        assert m['funding_source'] == 'userFunding: missing_history BTC: funding_rate'
+    client.close()
+
+
+@pytest.mark.parametrize('mode,reason', [
+    ('inactive', 'no_activity_in_window'),
+    ('few_days', 'fewer_than_10_active_days'),
+    ('spans_window', 'fewer_than_10_closed_trips'),
+])
+def test_cheap_screen_gates_make_one_request(mode, reason):
+    paths = setup()
+    candidate(paths)
+    if mode == 'inactive':
+        payload = [fill(0, time=(NOW-pd.Timedelta(days=40)).value//1000000)]
+    elif mode == 'few_days':
+        payload = []
+        for i in range(10):
+            payload.extend([fill(i*2, time=(NOW-pd.Timedelta(hours=2)+pd.Timedelta(minutes=2*i)).value//1000000),
+                            fill(i*2+1, time=(NOW-pd.Timedelta(hours=2)+pd.Timedelta(minutes=2*i+1)).value//1000000,
+                                 start=1, side='A')])
+    else:
+        payload = [fill(i, time=(NOW-pd.Timedelta(days=40)+pd.Timedelta(minutes=i)).value//1000000,
+                        twap=1) for i in range(1999)]
+        payload.append(fill(1999, time=NOW.value//1000000, twap=1))
+    calls = []
+    def handle(request):
+        calls.append(json.loads(request.content)['type'])
+        return httpx.Response(200, json=payload)
+    client = Hyperliquid(BudgetSpy(), transport=httpx.MockTransport(handle))
+    assert score(paths, now=NOW, client=client) == 0
+    assert calls == ['userFills']
+    with market.connect(paths) as conn:
+        assert json.loads(conn.execute('SELECT metrics FROM wallet_scores').fetchone()[0])['screened_out'] == reason
+        for table in ('wallet_trips', 'wallet_fills', 'wallet_accounts', 'wallet_funding'):
+            assert conn.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0
+    client.close()
+
+
+def test_run_cap_stops_mid_wallet_before_funding_request():
+    paths = setup()
+    candidate(paths)
+    pin(paths)
+    calls = []
+    client = client_for(calls)
+    cfg = load_config().model_copy(update={'max_weight_per_run': 120})
+    assert score(paths, now=NOW, client=client, config=cfg) == 0
+    assert [c['type'] for c in calls] == ['userFills', 'clearinghouseState', 'userRole']
+    with market.connect(paths) as conn:
+        assert conn.execute('SELECT count(*) FROM wallet_score_progress').fetchone()[0] == 0
+        summary = json.loads(conn.execute("SELECT stages FROM runs WHERE job='wallets-score'").fetchone()[0])['score']
+        assert summary['deferred'] == 1
+        assert summary['weight_spent'] == 83
+    client.close()
+
+
+def test_hourly_estimate_flip_dedup_closed_candle_and_future_price():
+    from cdash.wallets.funding import estimate_funding
+    paths = setup()
+    start = NOW-pd.Timedelta(hours=3)
+    fills = [fill(1, time=(start+pd.Timedelta(minutes=15)).value//1000000),
+             {**fill(2, time=(start+pd.Timedelta(minutes=75)).value//1000000,
+                     start=1, side='A'), 'sz': 3},
+             {**fill(3, time=(start+pd.Timedelta(minutes=135)).value//1000000,
+                     start=-2), 'sz': 2}]
+    with market.write_session(paths, 'test') as conn:
+        for offset in (1, 2):
+            conn.execute("INSERT INTO funding(instrument_id,ts,rate,interval_h) VALUES ('hl:BTC',?,.0001,1)",
+                         [start+pd.Timedelta(hours=offset)])
+        conn.execute("INSERT INTO market_snapshots(instrument_id,ts,oracle_px) VALUES ('hl:BTC',?,100)",
+                     [start+pd.Timedelta(hours=1)])
+        conn.execute("INSERT INTO candles(instrument_id,interval,ts,close) VALUES ('hl:BTC','1h',?,200)",
+                     [start+pd.Timedelta(hours=1)])
+        conn.execute("INSERT INTO market_snapshots(instrument_id,ts,oracle_px) VALUES ('hl:BTC',?,9999)",
+                     [start+pd.Timedelta(hours=2, minutes=5)])
+        rows, missing = estimate_funding(conn, [*fills, fills[0]], start=start, now=NOW)
+        assert missing == []
+        assert [r['delta']['usdc'] for r in rows] == pytest.approx([-.01, .04])
+        fills[1]['startPosition'] = 4
+        _, missing = estimate_funding(conn, fills, start=start, now=NOW)
+        assert 'BTC: position_gap' in missing
+
+
+def test_cli_persists_cost_summary_log():
+    from typer.testing import CliRunner
+
+    from cdash.cli import app
+    result = CliRunner().invoke(app, ['wallets', 'score', '--as-of', NOW.isoformat()])
+    assert result.exit_code == 0, result.output
+    log = (data_paths().logs/'wallets-score.log').read_text()
+    assert 'HL request weights' in log
+    assert "'weight_spent': 0" in log

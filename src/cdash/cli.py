@@ -258,9 +258,12 @@ def wallet_score_cmd(
 ) -> None:
     """Score public wallets; historical cutoffs require stored account snapshots."""
     from cdash.analytics.data_access import analytics_now
+    from cdash.logging import setup_logging
     from cdash.wallets.score import score
 
     now = analytics_now(as_of)
-    code = score(data_paths(), now=now, limit=limit, historical=as_of is not None)
+    paths = data_paths()
+    setup_logging("wallets-score", paths=paths)
+    code = score(paths, now=now, limit=limit, historical=as_of is not None)
     typer.echo(f'Wallet scoring as of {now.isoformat()}; source: Hyperliquid and local wallet history')
     raise typer.Exit(code)

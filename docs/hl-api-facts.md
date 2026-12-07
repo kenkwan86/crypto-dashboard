@@ -18,8 +18,11 @@ responses used by the tests are in `tests_v2/fixtures/hl/`.
 
 The plan's assumptions (2, 20, extra per 20 rows) hold. Two consequences for the budget:
 - A full fills page (2,000 rows) costs 20 + 100 = 120, not 25. The event-driven tick fetch
-  (a few new fills) stays near 21. The daily scoring pre-screen (one 2,000-fill page plus
-  positions) is about 125 per wallet, so 500 candidates take about 2.6 hours at 400 a minute.
+  (a few new fills) stays near 21. After the step 4c cost follow-up, daily scoring rejects
+  candidates using only this page: at most 120 per screen, with a seven-day cooldown.
+  A survivor adds 2 per venue and 60 for an uncached role, plus any required fills pages.
+  Stored hourly rates/positions normally replace userFunding paging; named missing-history
+  fallbacks and followed/pinned wallets can still incur its per-page cost.
 - `userRole` is 60, so vault and sub-account detection is cached per wallet (checked once,
   re-checked monthly), never called per tick.
 
