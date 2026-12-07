@@ -26,8 +26,6 @@ for _name, _phase in {
     "brief": 5,
 }.items():
     _register_stub(app, _name, _phase)
-for _name in ("score",):
-    _register_stub(wallets_app, _name, 4)
 
 
 backfill_app = typer.Typer(help="Hyperliquid history through the shared request budget.")
@@ -251,3 +249,18 @@ def wallet_stream_cmd() -> None:
     from cdash.wallets.stream import serve
 
     asyncio.run(serve())
+
+
+@wallets_app.command("score")
+def wallet_score_cmd(
+    limit: int | None = typer.Option(None, '--limit', min=1),
+    as_of: str | None = typer.Option(None, '--as-of'),
+) -> None:
+    """Score public wallets; historical cutoffs require stored account snapshots."""
+    from cdash.analytics.data_access import analytics_now
+    from cdash.wallets.score import score
+
+    now = analytics_now(as_of)
+    code = score(data_paths(), now=now, limit=limit, historical=as_of is not None)
+    typer.echo(f'Wallet scoring as of {now.isoformat()}; source: Hyperliquid and local wallet history')
+    raise typer.Exit(code)

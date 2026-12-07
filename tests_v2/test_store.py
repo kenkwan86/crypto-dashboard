@@ -12,6 +12,11 @@ from cdash.paths import data_paths
 from cdash.store import app_db, market
 
 EXPECTED_KEYS = {
+    "wallet_score_progress": ["as_of", "address"],
+    "wallet_control_cohort": ["month", "segment", "address"],
+    "wallet_control_months": ["month"],
+    "wallet_rank_persistence": ["date", "segment"],
+    "wallet_accounts": ["ts", "address", "dex"],
     "instruments": ["instrument_id"],
     "universe_membership": ["as_of", "instrument_id"],
     "market_snapshots": ["instrument_id", "ts"], "funding": ["instrument_id", "ts"],
@@ -23,7 +28,7 @@ EXPECTED_KEYS = {
     "leaderboard_daily": ["date", "address"], "wallets": ["address"],
     "wallet_activity": ["date", "address", "instrument_id"], "wallet_seen": ["address"], "wallet_fills": ["address", "tid"],
     "wallet_funding": ["address", "ts", "instrument"],
-    "wallet_trips": ["address", "instrument", "open_ts"],
+    "wallet_trips": ["address", "instrument", "open_ts", "open_tid"],
     "wallet_daily": ["address", "date", "segment"],
     "wallet_scores": ["date", "address", "segment"],
     "wallet_positions": ["ts", "address", "instrument"], "prints": ["address", "print_id"],
@@ -34,7 +39,7 @@ EXPECTED_KEYS = {
 def test_migrations_and_schema():
     paths = data_paths()
     with market.write_session(paths, "test") as conn:
-        assert market.run_migrations(conn) == ["0001_core", "0002_v1_sources", "0003_v1_import", "0004_import_merges", "0005_v1_analytics", "0006_v1_current_universe", "0007_v1_hyperliquid_scope", "0008_v1_chain_order", "0009_cash_reference", "0010_wallet_stream"]
+        assert market.run_migrations(conn) == ["0001_core", "0002_v1_sources", "0003_v1_import", "0004_import_merges", "0005_v1_analytics", "0006_v1_current_universe", "0007_v1_hyperliquid_scope", "0008_v1_chain_order", "0009_cash_reference", "0010_wallet_stream", "0011_wallet_scores"]
         assert market.run_migrations(conn) == []
         keys = dict(conn.execute("SELECT table_name, constraint_column_names "
                                  "FROM duckdb_constraints() WHERE constraint_type='PRIMARY KEY'")
@@ -46,7 +51,7 @@ def test_migrations_and_schema():
     with market.write_session(paths, "test") as conn:
         assert market.run_migrations(conn) == []
     with market.connect(paths) as conn:
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (10,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (11,)
         with pytest.raises(duckdb.InvalidInputException, match="read-only"):
             conn.execute("DELETE FROM instruments")
 
@@ -150,6 +155,6 @@ def test_validate():
         result = CliRunner().invoke(app, ["validate"])
         assert result.exit_code == 0, result.output
         assert "Source:" in result.output and "as of" in result.output
-        assert "schema_migrations: 10" in result.output
+        assert "schema_migrations: 11" in result.output
         for table in EXPECTED_KEYS.keys() - {"schema_migrations"}:
             assert f"{table}: 0" in result.output

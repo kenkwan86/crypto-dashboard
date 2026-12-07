@@ -351,3 +351,13 @@ Replaced the raising regression and added two cases for repeated gaps, flat rest
 Checks: full offline pytest 319 passed using /tmp/cdash-4b-review-tests; ruff clean; scratch directory removed.
 Role-cache persistence explicitly deferred to step 4c's role/role_checked_at migration; adapter unchanged, no migration here.
 No other deviations, dependencies, production writes or commits; review fixes complete.
+
+### 2026-12-07 — step 4c: daily wallet scoring
+Built validated config, candidate pool, screening, classes/ranks, followed/control sets, batch resume, durable roles, persistence, publication and 01:00 UTC units.
+Checks: 359 offline tests pass; ruff clean; fresh tmp-root validate (11 migrations) and empty-pool score CLI pass; synthetic full scoring produces both ranks within budget.
+Added 14 scoring tests, including recorded MockTransport, lock separation, crash recovery, role TTL, point-in-time, ranking and budget regressions; updated schema/stub tests.
+Schema deviation: recorded trips collide at one millisecond, so the trip key includes the opening fill/leg identifier; no trips are discarded.
+Clarifications: 30 UTC calendar dates including partial today; hedger tolerance uses gross notional; missing initial/daily marks withhold Quality; historical scoring requires stored snapshots.
+Budget uses observed fill buckets and actual venue counts; controls can be suspended while retaining monthly membership; pins retained with explicit over-budget warnings and shared admission still enforced.
+No new dependencies, live calls, production writes, commits or soak started; scratch roots removed. Reviewer performs the live scoring smoke check.
+Review fix 4a/4c: rebuilt populated wallet_activity atomically; added migration cutoff and original-error preservation; 13 regressions cover every populated migration and 0009 upgrade/schema parity; full offline suite 372 passed (600 s timeout), ruff clean, tmp-root validate/scoring smoke preserved 398,509 synthetic rows; no deviations, production writes or dependencies; scratch roots removed.

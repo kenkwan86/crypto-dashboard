@@ -33,7 +33,7 @@ def round_trips(address, fills, funding=(), *, now):
         def new(row, position, coin=coin):
             partial = position != 0
             return dict(address=address.lower(), instrument='hl:' + coin,
-                        open_ts=ts(row['time']), close_ts=None, partial=partial,
+                        open_ts=ts(row['time']), open_tid=str(row['tid']) + (':carry' if partial else ':entry'), close_ts=None, partial=partial,
                         coverage_gap=False,
                         side='long' if (position or (1 if row['side'] == 'B' else -1)) > 0 else 'short',
                         max_size=abs(position), realized_pnl=0., fees=0.,

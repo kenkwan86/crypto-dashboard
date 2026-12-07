@@ -123,18 +123,18 @@ def seed_retention(paths):
             ts = NOW - timedelta(days=45) + timedelta(microseconds=delta)
             conn.execute('INSERT INTO wallet_fills (address, tid, ts) VALUES (?, ?, ?)',
                          ['a', str(index), ts])
-            conn.execute('INSERT INTO wallet_funding VALUES (?, ?, ?, ?)',
+            conn.execute('INSERT INTO wallet_funding (address,ts,instrument,amount) VALUES (?, ?, ?, ?)',
                          ['a', ts, 'BTC', index])
             closed = NOW.replace(year=2025) + timedelta(microseconds=delta)
-            conn.execute('INSERT INTO wallet_trips VALUES (?, ?, ?, ?, ?, ?)',
+            conn.execute('INSERT INTO wallet_trips (address,instrument,open_ts,close_ts,realized_pnl,fees) VALUES (?, ?, ?, ?, ?, ?)',
                          ['a', 'BTC', closed - timedelta(days=2), closed, 10, 1])
             day = NOW.replace(year=2025).date() + timedelta(days=delta)
             conn.execute('INSERT INTO wallet_daily (address, date, segment) VALUES (?, ?, ?)',
                          ['a', day, 'crypto'])
         # An unclosed trip and a recently closed old trip must survive.
-        conn.execute("INSERT INTO wallet_trips VALUES ('b', 'BTC', ?, NULL, 0, 0)",
+        conn.execute("INSERT INTO wallet_trips (address,instrument,open_ts,close_ts,realized_pnl,fees) VALUES ('b', 'BTC', ?, NULL, 0, 0)",
                      [NOW - timedelta(days=800)])
-        conn.execute("INSERT INTO wallet_trips VALUES ('c', 'BTC', ?, ?, 0, 0)",
+        conn.execute("INSERT INTO wallet_trips (address,instrument,open_ts,close_ts,realized_pnl,fees) VALUES ('c', 'BTC', ?, ?, 0, 0)",
                      [NOW - timedelta(days=800), NOW])
         cutoff = NOW - timedelta(days=30)
         times = [cutoff.replace(minute=0), cutoff.replace(minute=5),

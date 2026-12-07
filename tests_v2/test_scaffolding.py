@@ -129,7 +129,6 @@ def test_socket_guard(family):
 
 STUBS = {
     "weekly": 5, "setups": 5, "brief": 5,
-    "wallets score": 4,
 }
 
 

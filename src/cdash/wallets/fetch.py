@@ -30,7 +30,7 @@ class WalletFetcher:
         self.now = timestamp(now)
         self.role_cache = {} if role_cache is None else role_cache
 
-    def _pages(self, address, start_ms, *, funding=False):
+    def _pages(self, address, start_ms, *, funding=False, initial_page=None):
         limit = 500 if funding else 2000
         kind = 'userFunding' if funding else 'userFillsByTime'
         cursor, unique = int(start_ms), {}
@@ -52,7 +52,10 @@ class WalletFetcher:
                           endTime=milliseconds(self.now))
             if not funding:
                 params['aggregateByTime'] = False
-            page = self.client.request(kind, parser=parse, **params)
+            if initial_page is not None:
+                page, initial_page = parse(initial_page), None
+            else:
+                page = self.client.request(kind, parser=parse, **params)
             before = len(unique)
             for row in page:
                 if not start_ms <= int(row['time']) <= milliseconds(self.now):
@@ -77,8 +80,8 @@ class WalletFetcher:
                              r['delta']['coin'] if funding else int(r['tid'])))
         return result
 
-    def fills_since(self, address, start_ms):
-        return self._pages(address, start_ms)
+    def fills_since(self, address, start_ms, *, initial_page=None):
+        return self._pages(address, start_ms, initial_page=initial_page)
 
     def funding_since(self, address, start_ms):
         return self._pages(address, start_ms, funding=True)

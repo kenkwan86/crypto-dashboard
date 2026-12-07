@@ -146,3 +146,44 @@ observations, and label varying coverage. No missing observations are zero-fille
 Trust chips group eight providers by worst current status; job-prefixed backfill
 stages are excluded from provider groups; a collapsed Jobs section shows the latest run per backfill job. Provider mapping uses explicit stage prefixes. Shared web formatting uses USD
 suffixes, signed percentages, funding bp/hour and UTC dates, with missing tooltips.
+### Wallet scoring history (step 4c)
+
+`cdash wallets score` publishes `wallet_scores` and `wallet_rank_persistence` as history
+artifacts, alongside refreshed intraday health and market artifacts. Both include
+`source` and `published_as_of`; scores retain their scoring `as_of` and covered fill span.
+Metrics remain a JSON object in `wallet_scores`, including mark coverage and benchmark
+availability. Subsequent tick publication links these history files unchanged.
+Ranks describe the observed past; only events after the score's `as_of` qualify for S7.
+
+The scoring window contains 30 UTC calendar dates ending at `as_of` (the last date can
+be partial). Daily marks use the latest observed account snapshot on each date; the
+opening mark must have been observed at or before the window start, within one day.
+Missing initial or daily marks withhold Quality ranking, rather than assuming an open
+position's historical unrealized PnL was zero. Today's benchmark uses the latest stored
+Hyperliquid mark at or before `as_of`; a missing mark or closed candle leaves a hole.
+The hedger rule's otherwise undefined “within 20% of zero” uses gross position notional
+as its USD denominator. This classification is descriptive, not proof of hedging.
+
+Operational command: `.venv/bin/cdash wallets score [--limit N] [--as-of ISO_TIMESTAMP]`.
+`--limit` bounds new work; repeat with the same `--as-of` to continue committed batches.
+Historical cutoffs require stored account snapshots at that exact cutoff and a prior
+role observation; current-state API responses are never assigned a historical time.
+Roles are cached in `wallets` for 30 days. HTTP runs outside the database lock and each
+batch of up to 20 wallets commits its progress marker with its data. Failed wallets have
+quality events and remain retryable. All API requests use the shared 800-weight budget
+plus the scoring job's 400-weight rolling-minute ceiling, as specified in the plan.
+
+Polling estimates use observed peak fills per five-minute/hourly bucket, verified API
+weights from `docs/hl-api-facts.md`, actual venue counts, and the plan's 20 event wallets
+per tick. Unpinned followed wallets are removed from the worst rank first; if necessary,
+controls are suspended too. Pins are retained and an over-budget estimate is reported;
+the shared limiter still prevents requests exceeding its cap. Monthly controls use a
+SHA-256 ordering seeded by UTC month, frozen when the candidate pool completes. Empty
+rank history yields NULL persistence and an explanation; an observed later ranking with
+no survivors yields zero. The month horizon is a calendar month.
+
+Schema refinement from the recorded fills: `wallet_trips` also keys on `open_tid`.
+This is the opening fill ID plus `:carry` for an already-open inferred leg or `:entry`
+for a new leg; the discriminator preserves both sides of a flip at a coverage gap.
+Multiple distinct trips in one millisecond therefore survive persistence. Suspended
+control members remain in the monthly cohort table and carry an explicit metrics flag.

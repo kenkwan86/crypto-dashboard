@@ -42,12 +42,15 @@ def write_session(paths: DataPaths, job: str, wait_s: float = 300):
         yield conn
 
 
-def run_migrations(conn) -> list[str]:
+def run_migrations(conn, until: int | None = None) -> list[str]:
+    """Apply pending migrations through the inclusive numeric version, if supplied."""
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
                  "(version VARCHAR PRIMARY KEY, applied_at TIMESTAMPTZ)")
     done = {row[0] for row in conn.execute("SELECT version FROM schema_migrations").fetchall()}
     applied = []
     for path in sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+        if until is not None and int(path.name[:4]) > until:
+            break
         if path.stem in done:
             continue
         conn.execute("BEGIN")
@@ -57,7 +60,12 @@ def run_migrations(conn) -> list[str]:
                          [path.stem, datetime.now(UTC)])
             conn.execute("COMMIT")
         except BaseException:
-            conn.execute("ROLLBACK")
+            try:
+                conn.execute("ROLLBACK")
+            except duckdb.Error:
+                # A failed COMMIT may already have ended the transaction.
+                # Keep the original migration error, not the cleanup error.
+                pass
             raise
         applied.append(path.stem)
     return applied
