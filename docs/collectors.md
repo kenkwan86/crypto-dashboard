@@ -152,3 +152,73 @@ Abrupt process death can lose the unflushed minute. Disconnected intervals are n
 with invented trades; this stream cannot guarantee recovery of every missed trade.
 Run one instance only. Live subscription capacity and the 24-hour soak remain
 operational checks; the tests use only synthetic data and mocked connections.
+
+## v2 hourly and daily port (step 2a)
+
+`cdash universe` records the reference crypto membership. It combines Binance
+USD-M crypto volume with the latest Hyperliquid main snapshots available at the
+supplied UTC cutoff, selects 50 bases and adds the main venue's top 30 OI bases
+listed by Binance or Bybit. Stablecoins are excluded. Run `cdash tick` first;
+missing Hyperliquid snapshots or a failed reference listing prevents a rebuild
+and preserves the previous membership. Membership volume is the combined base
+volume; OI is the instrument's latest stored OI when available. A missing value
+stays NULL. Native venue ids and legacy symbols remain separate from normalized bases.
+
+`cdash collect` reads the latest membership as of its start time and fetches
+Binance/Bybit funding and OI, Binance closed candles and Coinalyze hourly data.
+Funding sweeps repair missing or >90-minute-old per-symbol observations over
+48 hours; Binance OI also repairs fewer than 47 distinct recent hours. Both
+sweeps share a 600-second deadline. Funding intervals remain per symbol and
+settled rows win over unknown legacy kinds and live rows, in either write order.
+Coinalyze keeps v1's 20-symbol batches and 1.6-second pacing, and backs off on 429.
+Its valid-history quiet-hour fill is named `coinalyze:valid_history_zero_fill`;
+absent or malformed histories produce quality events and no filled rows.
+For liquidations, a missing market history is a warning; collection degrades only
+if a base has no market with valid history, or a request fails. Empty history lists
+remain valid quiet-market observations. Other source failures still degrade the run.
+Both ccxt clients load linear markets only, excluding spot, inverse and options.
+
+The Hyperliquid tick also stores hourly live funding for every market on every
+venue, including premium and the native one-hour interval. Only ticks in UTC
+minutes 0–4 write these rows; the first stored sample wins, including on retries.
+Later ticks leave a missed opening sample as a hole. Funding provenance is
+`hyperliquid:metaAndAssetCtxs`, with writer `cdash`.
+Missing `COINALYZE_API_KEY` degrades collection without stopping other sources.
+Only the CLI explicitly calls `cdash.settings.load_secrets()`; imports and tests
+never read the user's secrets file.
+
+`cdash daily` captures BTC/ETH Deribit chains at actual response capture time,
+retains the snapshot day and original expiry label, fetches hourly DVOL, fetches
+the Hyperliquid leaderboard (20 shared budget weight per GET, including retries)
+and checks the universe. Leaderboard dates use the supplied UTC run date.
+Wallet fills, HUD closes and Tradytics remain explicit later-phase hooks.
+
+Both jobs fetch before taking the database write lock, wait up to five minutes
+for that lock, write keyed batches with `writer=cdash` and ingestion timestamps,
+and call the tick publisher. Exit codes are 0 success, 3 partial, 1 failure,
+and 75 busy. Runs and quality events are stored in DuckDB; status files also
+record database-lock failures. No response bodies are archived or logged.
+For Coinalyze multi-response parse failures, the fingerprint hashes the ordered
+response hashes and the byte count sums those responses. History serving
+artifacts remain phase 3 work. Unit files schedule collect at :22 and daily at
+00:20 UTC; installation is a separate reviewer operation.
+
+Offline step check: `.venv/bin/python -m pytest -q tests_v2/test_v1_sources.py tests_v2/test_units.py`.
+Then run `.venv/bin/python -m pytest -q` and `.venv/bin/ruff check .`.
+For a fresh schema check: `CDASH_DATA=$(mktemp -d /tmp/cdash-step2a-XXXXXX) .venv/bin/cdash validate`.
+Live fetch checks require reviewer network access and an explicitly chosen scratch root.
+
+### v1 test disposition
+
+| v1 test file | Step 2a port | Deferred or inapplicable |
+|---|---|---|
+| `test_contracts.py` | Native provenance/idempotence, complete funding rows, per-symbol catch-up, actual options capture time, interval keys and failed/partial runs | Loader deduplication/import provenance belongs to 2b/2c; analytics, freshness, signal and briefing tests belong to 2c. Parquet writer file mechanics do not apply to DuckDB. |
+| `test_minor_fixes.py` | Settled/live precedence in both orders, newer settled replacement, live-only and legacy unknown kind; one rates request per venue | Cross-writer loading belongs to 2b/2c; latest spread belongs to 2c. |
+| `test_liquidation_fill.py` | Valid sparse/empty histories, current-hour exclusion, absent/malformed holes, multiple markets per base | Coverage health and daily aggregation belong to 2c; storage interval separation is checked here. |
+| `test_funding_daily.py` | Native per-symbol interval storage supports its inputs | All daily settlement-mean, normalization, duplicate-loader and eligibility assertions belong to 2c; no collector cases in this file. |
+| `test_staleness.py` | Per-symbol collection/sweep cutoff is tested separately | All five existing cases concern completed-day analytics eligibility and belong to 2c. |
+
+Additional offline cases cover ccxt OI conversion, pagination and shared sweep
+deadlines, Coinalyze pacing/retries, universe ranking and timestamp cutoffs,
+leaderboard budget/retries, migration preservation, CLI secret-loading boundaries,
+job locks and the two unit schedules. Fixtures are synthetic, not live recordings.

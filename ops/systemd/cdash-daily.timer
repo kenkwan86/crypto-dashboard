@@ -1,0 +1,10 @@
+[Unit]
+Description=Crypto Dashboard v2 daily
+
+[Timer]
+OnCalendar=*-*-* 00:20:00 UTC
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

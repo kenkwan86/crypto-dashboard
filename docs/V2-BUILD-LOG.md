@@ -187,3 +187,24 @@ rows on 11 venues, leaderboard already_today); the dashboard warning reads it.
   file is covered by `cdash backup`'s copies in `backups/`.
 - Units installed and enabled: `cdash-tick.timer` (every 5 min at :xx:30), `cdash-backup.timer`
   (03:30 UTC), `cdash-compact.timer` (04:30 UTC on day 1). v1 units untouched.
+
+Deviation (orchestration): from phase 2 on, Codex edits a development worktree
+`/home/kk/code/crypto-dashboard-v2-dev` (branch `v2-dev`); after review and commit the
+reviewer fast-forwards `v2` in `/home/kk/code/crypto-dashboard-v2`, which the live `cdash-*`
+units run from. Reason: the units execute the worktree's code every 5 minutes, so edits in
+progress would break the phase 1 soak. Branch `v2` stays the plan's branch.
+
+### 2026-12-07 — step 2a: reference sources, universe and daily collection
+Built migration 0002, universe ranking, ccxt/Coinalyze/Deribit ports, collect/daily publishing and :22/00:20 UTC units.
+Checks: 167 offline tests pass; ruff clean; fresh /tmp-root validate applies both migrations; scoped whitespace check clean.
+Ported test_contracts (provenance, catch-up, capture), test_minor_fixes (funding kinds/calls), test_liquidation_fill (collection); 29 source/job cases plus unit checks.
+Deferred to 2c: test_funding_daily, test_staleness and the above files' analytics/health assertions; cross-file import/loader checks span 2b/2c.
+Parquet writer-file mechanics do not apply to keyed DuckDB writes; detailed test disposition is in docs/collectors.md.
+No scope deviations; extra snapshot_day/legacy_expiry and leaderboard metadata preserve v1 fields for lossless import. No new dependencies.
+No secrets read, live calls, production writes, systemctl, commits or soak started; changes remain uncommitted for review.
+Review fixes: linear-only ccxt markets, non-degrading Coinalyze market warnings with base/request failures retained, first-slot hourly HL live funding; 5 new cases, 172 tests pass, ruff clean, fresh tmp-root validate passes; no deviations; live universe <60 s target awaits reviewer timing.
+Reviewer 2a live run (scratch root, 09:30-09:44 UTC): universe 8 s after restricting Bybit to
+linear markets (5 min 40 s before); collect exit 0 in 5 min 24 s (binance 2,700 rows incl.
+48 h sweeps, bybit 104, coinalyze 2,646; 4 Coinalyze markets without history logged as
+warnings, as v1 skipped them); daily exit 0 (Deribit 2,068 rows, leaderboard 47,692
+wallets, 1,615 universe rows). Collect's duration matches v1's (339 s).

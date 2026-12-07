@@ -109,3 +109,14 @@ def test_minute_expansion_allows_safe_schedules(minute):
 def test_unknown_calendar_syntax_requires_review(calendar):
     with pytest.raises(AssertionError):
         calendar_minutes(calendar)
+
+
+@pytest.mark.parametrize('job,calendar', [
+    ('collect', '*-*-* *:22:00 UTC'), ('daily', '*-*-* 00:20:00 UTC'),
+])
+def test_phase_two_unit_contracts(job, calendar):
+    timer = directives(UNITS / f'cdash-{job}.timer')
+    service = directives(UNITS / f'cdash-{job}.service')
+    assert timer[('Timer', 'OnCalendar')] == [calendar]
+    assert service[('Service', 'ExecStart')] == [f'{WORKTREE}/.venv/bin/cdash {job}']
+    assert service[('Service', 'SuccessExitStatus')] == ['0 3 75']

@@ -1,0 +1,27 @@
+{
+  "leaderboardRows": [
+    {
+      "ethAddress": "0xABC",
+      "accountValue": "1000",
+      "displayName": "Synthetic",
+      "windowPerformances": [
+        [
+          "day",
+          {
+            "pnl": "10",
+            "roi": ".01",
+            "vlm": "200"
+          }
+        ],
+        [
+          "month",
+          {
+            "pnl": "100",
+            "roi": ".1",
+            "vlm": "2000"
+          }
+        ]
+      ]
+    }
+  ]
+}

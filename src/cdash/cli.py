@@ -21,12 +21,44 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 
 for _name, _phase in {
-    "collect": 2, "daily": 2, "weekly": 5, "setups": 5,
-    "brief": 5, "universe": 2, "serve": 3, "backfill": 2, "import": 2,
+    "weekly": 5, "setups": 5,
+    "brief": 5, "serve": 3, "backfill": 2, "import": 2,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
     _register_stub(wallets_app, _name, 4)
+
+
+@app.command("collect")
+def collect_cmd() -> None:
+    """Collect hourly reference markets using the latest universe membership."""
+    from datetime import UTC, datetime
+
+    from cdash.pipeline.collect import collect
+    from cdash.settings import load_secrets
+
+    load_secrets()
+    raise typer.Exit(collect(data_paths(), now=datetime.now(UTC)))
+
+
+@app.command("daily")
+def daily_cmd() -> None:
+    """Capture options, leaderboard and the reference universe."""
+    from datetime import UTC, datetime
+
+    from cdash.pipeline.daily import daily
+
+    raise typer.Exit(daily(data_paths(), now=datetime.now(UTC)))
+
+
+@app.command("universe")
+def universe_cmd() -> None:
+    """Record the crypto reference universe using stored Hyperliquid snapshots."""
+    from datetime import UTC, datetime
+
+    from cdash.universe import universe
+
+    raise typer.Exit(universe(data_paths(), now=datetime.now(UTC)))
 
 
 @app.command("tick")

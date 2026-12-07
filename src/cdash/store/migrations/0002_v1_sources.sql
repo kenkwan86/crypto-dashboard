@@ -1,0 +1,26 @@
+-- Preserve v1 identities and provenance without guessing legacy observation times.
+ALTER TABLE instruments ADD COLUMN legacy_symbol VARCHAR;
+ALTER TABLE instruments ADD COLUMN exchange_symbol VARCHAR;
+ALTER TABLE universe_membership ADD COLUMN volume_usd DOUBLE;
+ALTER TABLE options_chain ADD COLUMN snapshot_day TIMESTAMPTZ;
+ALTER TABLE options_chain ADD COLUMN legacy_expiry VARCHAR;
+ALTER TABLE leaderboard_daily ADD COLUMN observed_at TIMESTAMPTZ;
+ALTER TABLE leaderboard_daily ADD COLUMN display_name VARCHAR;
+ALTER TABLE funding ADD COLUMN writer VARCHAR;
+ALTER TABLE funding ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE funding ADD COLUMN import_source VARCHAR;
+ALTER TABLE market_snapshots ADD COLUMN writer VARCHAR;
+ALTER TABLE market_snapshots ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE market_snapshots ADD COLUMN import_source VARCHAR;
+ALTER TABLE candles ADD COLUMN writer VARCHAR;
+ALTER TABLE candles ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE candles ADD COLUMN import_source VARCHAR;
+ALTER TABLE liquidations ADD COLUMN writer VARCHAR;
+ALTER TABLE liquidations ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE liquidations ADD COLUMN import_source VARCHAR;
+ALTER TABLE options_dvol ADD COLUMN writer VARCHAR;
+ALTER TABLE options_dvol ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE options_dvol ADD COLUMN import_source VARCHAR;
+ALTER TABLE options_chain ADD COLUMN writer VARCHAR;
+ALTER TABLE options_chain ADD COLUMN ingested_at TIMESTAMPTZ;
+ALTER TABLE options_chain ADD COLUMN import_source VARCHAR;

@@ -343,3 +343,44 @@ def test_tick_transaction_rolls_back(monkeypatch):
                 assert conn.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0
     finally:
         client.close()
+
+
+def test_tick_hourly_funding_first_sample_all_venues():
+    paths = data_paths()
+    rate = '0.001'
+
+    def respond(request):
+        response = handler(request)
+        if json.loads(request.content)['type'] == 'metaAndAssetCtxs':
+            payload = response.json()
+            for ctx in payload[1]:
+                ctx['funding'] = rate
+                ctx['premium'] = '0.002'
+            return httpx.Response(200, json=payload)
+        return response
+
+    client, _ = make_client(respond)
+    hour = NOW.replace(minute=0)
+    try:
+        # No late replacement for a missed opening tick.
+        assert tick(paths, hour - timedelta(minutes=1), client=client) == 0
+        with market.connect(paths) as conn:
+            assert conn.execute('SELECT count(*) FROM funding').fetchone() == (0,)
+        assert tick(paths, hour, client=client) == 0
+        rate = '0.003'
+        for minute in (4, 5, 59):
+            assert tick(paths, hour + timedelta(minutes=minute), client=client) == 0
+        with market.connect(paths) as conn:
+            assert conn.execute('SELECT count(*) FROM funding').fetchone() == (415,)
+            assert conn.execute('SELECT DISTINCT ts, rate, interval_h, premium, kind, writer, source '
+                                'FROM funding').fetchall() == [
+                (hour, .001, 1, .002, 'live', 'cdash', 'hyperliquid:metaAndAssetCtxs')]
+            assert conn.execute('SELECT count(*) FROM instruments i ANTI JOIN funding f '
+                                'USING (instrument_id)').fetchone() == (0,)
+        assert tick(paths, hour + timedelta(hours=1), client=client) == 0
+        with market.connect(paths) as conn:
+            assert conn.execute('SELECT count(*) FROM funding').fetchone() == (830,)
+            assert conn.execute('SELECT DISTINCT rate FROM funding WHERE ts=?',
+                                [hour + timedelta(hours=1)]).fetchall() == [(.003,)]
+    finally:
+        client.close()

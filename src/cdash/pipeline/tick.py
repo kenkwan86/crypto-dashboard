@@ -8,7 +8,7 @@ from uuid import uuid4
 import pandas as pd
 
 from cdash.config import load_instruments
-from cdash.ingest.markets import ingest_markets
+from cdash.ingest.markets import ingest_funding, ingest_markets
 from cdash.ops.budget import Budget
 from cdash.ops.locks import LockBusy, run_lock
 from cdash.serving.publish import Artifact
@@ -34,7 +34,7 @@ def publish(paths, conn, now, run_id, stages):
         'SELECT * FROM quality_events WHERE run_id = ? ORDER BY source, ts',
         [run_id]).fetchdf()
     health = dict(run_id=run_id, as_of=now.isoformat(),
-                  per_source_status={k: v for k, v in stages.items() if k.startswith('hl:')},
+                  per_source_status={k: v for k, v in stages.items() if k not in {'ingest', 'publish'}},
                   quality_events=json.loads(events.to_json(orient='records', date_format='iso')),
                   unclassified_instrument_count=conn.execute(
                       "SELECT count(*) FROM instruments WHERE asset_class = 'unclassified' "
@@ -114,6 +114,8 @@ def _tick(paths, now, client, config):
             try:
                 count = sum(ingest_markets(conn, frame, caps, config, now, run_id)
                             for frame, caps in fetched)
+                funding_count = sum(ingest_funding(conn, frame, now, run_id)
+                                    for frame, _ in fetched)
                 stages['ingest'] = {'status': 'ok', 'rows': count}
                 stages['publish'] = {'status': 'pending', 'rows': 0}
                 if events:
@@ -123,7 +125,7 @@ def _tick(paths, now, client, config):
                     run_id=run_id, job='tick', started_at=now, finished_at=datetime.now(UTC),
                     status=status, stages=json.dumps(stages),
                     rows=json.dumps({'instruments': count, 'market_snapshots': count,
-                                     'quality_events': len(events)}),
+                                     'funding': funding_count, 'quality_events': len(events)}),
                 )]), ['run_id'])
                 generation_id = publish(paths, conn, now, run_id, stages)
                 stages['publish'] = {'status': 'ok', 'rows': 3, 'generation_id': generation_id}

@@ -1,6 +1,7 @@
 """Hyperliquid info requests and pure parsers. Response bodies are never archived."""
 
 import hashlib
+import json
 import math
 import time
 
@@ -106,8 +107,12 @@ class Hyperliquid:
         for attempt in range(self.attempts):
             self.budget.take(request_weight(kind))
             try:
-                response = self.http.post('https://api.hyperliquid.xyz/info',
-                                          json={'type': kind, **parameters})
+                if kind == 'leaderboard':
+                    response = self.http.get(
+                        'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard', timeout=120)
+                else:
+                    response = self.http.post('https://api.hyperliquid.xyz/info',
+                                              json={'type': kind, **parameters})
             except httpx.TransportError:
                 if attempt + 1 == self.attempts:
                     raise SourceFailure('Transport failed') from None
@@ -154,3 +159,21 @@ class Hyperliquid:
                 raise ValueError('Capped coin does not match venue')
             return set(payload)
         return self.request('perpsAtOpenInterestCap', dex=dex, parser=parse)
+
+    def fetch_leaderboard(self, now):
+        return self.request('leaderboard', parser=lambda payload: parse_leaderboard(payload, now))
+
+
+def parse_leaderboard(payload, now):
+    now = timestamp(now)
+    rows = []
+    for item in payload['leaderboardRows']:
+        windows = {window: {field: None if perf.get(field) is None else float(perf[field])
+                            for field in ('pnl', 'roi', 'vlm')}
+                   for window, perf in item.get('windowPerformances', [])}
+        rows.append(dict(date=now.date(), address=item['ethAddress'].lower(), observed_at=now,
+                         display_name=item.get('displayName'),
+                         account_value=None if item.get('accountValue') is None
+                         else float(item['accountValue']), windows=json.dumps(windows),
+                         source='hyperliquid:leaderboard'))
+    return rows

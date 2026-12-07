@@ -86,6 +86,10 @@ def upsert(conn, table: str, frame: pd.DataFrame, keys: list[str]) -> int:
          if table == "instruments" and c == "delisted_at" else
          f"{identifier(c)} = excluded.{identifier(c)}") for c in updates
     ) if updates else "DO NOTHING"
+    if table == "funding" and updates:
+        # v1: settled > unknown legacy kind > live, choosing a complete row.
+        rank = "CASE {alias}.kind WHEN 'settled' THEN 2 WHEN 'live' THEN 0 ELSE 1 END"
+        action += " WHERE " + rank.format(alias='excluded') + " >= " + rank.format(alias='funding')
     relation = "batch_" + uuid4().hex
     conn.register(relation, frame)
     try:

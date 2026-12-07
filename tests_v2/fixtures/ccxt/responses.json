@@ -1,0 +1,255 @@
+{
+  "markets": {
+    "BTC/USDT:USDT": {
+      "id": "BTCUSDT",
+      "base": "BTC",
+      "quote": "USDT",
+      "active": true,
+      "swap": true,
+      "linear": true,
+      "info": {
+        "underlyingType": "COIN",
+        "status": "TRADING"
+      }
+    }
+  },
+  "tickers": {
+    "BTC/USDT:USDT": {
+      "last": 90000,
+      "quoteVolume": 1000000
+    }
+  },
+  "rates": {
+    "BTC/USDT:USDT": {
+      "fundingRate": 0.0001,
+      "interval": null
+    }
+  },
+  "intervals": {
+    "BTC/USDT:USDT": {
+      "interval": "4h"
+    }
+  },
+  "oi": {
+    "openInterestAmount": 2,
+    "openInterestValue": null
+  },
+  "funding_history": [
+    {
+      "timestamp": 1796616000000,
+      "fundingRate": 0.0002
+    }
+  ],
+  "oi_history": [
+    {
+      "timestamp": 1796644800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796641200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796637600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796634000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796630400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796626800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796623200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796619600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796616000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796612400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796608800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796605200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796601600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796598000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796594400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796590800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796587200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796583600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796580000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796576400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796572800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796569200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796565600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796562000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796558400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796554800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796551200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796547600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796544000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796540400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796536800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796533200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796529600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796526000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796522400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796518800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796515200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796511600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796508000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796504400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796500800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796497200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796493600000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796490000000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796486400000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796482800000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796479200000,
+      "openInterestValue": 180000
+    },
+    {
+      "timestamp": 1796475600000,
+      "openInterestValue": 180000
+    }
+  ],
+  "candles": [
+    [
+      1796641200000,
+      90000,
+      91000,
+      89000,
+      90500,
+      10
+    ],
+    [
+      1796644800000,
+      90500,
+      92000,
+      89000,
+      91000,
+      3
+    ]
+  ]
+}

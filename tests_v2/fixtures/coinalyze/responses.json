@@ -1,0 +1,41 @@
+{
+  "markets": [
+    {
+      "symbol": "BTCUSD_PERP.A",
+      "base_asset": "BTC",
+      "quote_asset": "USD",
+      "is_perpetual": true
+    }
+  ],
+  "liquidations": [
+    {
+      "symbol": "BTCUSD_PERP.A",
+      "history": [
+        {
+          "t": 1796641200,
+          "l": 5,
+          "s": 6
+        },
+        {
+          "t": 1796644800,
+          "l": 99,
+          "s": 99
+        }
+      ]
+    }
+  ],
+  "oi": [
+    {
+      "symbol": "BTCUSD_PERP.A",
+      "history": [
+        {
+          "t": 1796641200,
+          "o": 100,
+          "h": 120,
+          "l": 90,
+          "c": 110
+        }
+      ]
+    }
+  ]
+}
