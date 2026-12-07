@@ -115,3 +115,24 @@ phase 1 source collection and publishing.
 Reviewer: added `pytz` (DuckDB needs it for TIMESTAMPTZ), `uv sync`; 39 tests pass, ruff
 clean, `cdash validate` on a fresh root creates all 24 tables. Accepted the rolling 60 s
 ceiling on top of the token bucket (stricter than the plan, never looser).
+
+### 2026-12-07 — phase 1c: instruments and Hyperliquid tick
+Built validated YAML classification (342 HIP-3 overrides; 58 explicitly unclassified),
+budgeted HTTP parsing/retries, atomic instrument/snapshot ingestion and `cdash tick`.
+Added safe quality events, run stages, busy status JSON, validate coverage and future hooks.
+Checks: 58 offline tests pass (20 new cases); ruff clean; fresh tmp-root validate passes.
+Uses verified API weights (2,000 fills = 120); no other plan deviations or new dependencies.
+No live requests, secrets reads, production writes or service changes. Next: step 1d publishing.
+
+### 2026-12-07 — phase 1c review fixes: cash sessions and classifications
+Set NYSE sessions on all 13 reviewed US index perps; classified TLT as an equity ETF
+and HO as heating oil. Non-US sessions and the remaining unclassified entries are unchanged.
+Added 14 regression cases covering US sessions, TLT/HO and non-US session preservation.
+Checks: 72 offline tests pass; ruff clean; fresh tmp-root `cdash validate` passes.
+No plan deviations. Existing uncommitted step 1c work preserved; no live calls or service changes.
+Reviewer 1c: live `cdash tick` against a scratch root 2026-12-07 09:02 UTC: exit 0 in 5 s,
+577 markets on 11 venues ($10.1B OI; main $6.12B, xyz $3.88B), 9 main-venue markets at
+the OI cap, 56 instruments unclassified (shown by `cdash validate`). Six HIP-3 venues
+(abcd, cash, flx, hyna, km, vntl) show zero OI: their markets are delisted (matches v1
+phase 0 snapshots). Tick weight is about 460 per run (11 venues × 2 calls), about 92 a
+minute, not the plan's 48: OI caps are fetched per venue every tick. Within budget.

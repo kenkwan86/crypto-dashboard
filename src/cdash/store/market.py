@@ -79,9 +79,12 @@ def upsert(conn, table: str, frame: pd.DataFrame, keys: list[str]) -> int:
         return 0
     columns = ", ".join(identifier(c) for c in frame.columns)
     updates = [c for c in frame.columns if c not in keys
-               and not (table == "prints" and c == "first_seen_at")]
+               and not (table == "prints" and c == "first_seen_at")
+               and not (table == "instruments" and c in {"first_seen_at", "listed_at"})]
     action = "DO UPDATE SET " + ", ".join(
-        f"{identifier(c)} = excluded.{identifier(c)}" for c in updates
+        (f"{identifier(c)} = coalesce(instruments.delisted_at, excluded.delisted_at)"
+         if table == "instruments" and c == "delisted_at" else
+         f"{identifier(c)} = excluded.{identifier(c)}") for c in updates
     ) if updates else "DO NOTHING"
     relation = "batch_" + uuid4().hex
     conn.register(relation, frame)

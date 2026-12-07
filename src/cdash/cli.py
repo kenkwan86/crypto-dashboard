@@ -21,7 +21,7 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 
 for _name, _phase in {
-    "tick": 1, "collect": 2, "daily": 2, "weekly": 5, "setups": 5,
+    "collect": 2, "daily": 2, "weekly": 5, "setups": 5,
     "brief": 5, "universe": 2, "serve": 3, "backfill": 2, "import": 2,
     "backup": 1, "compact": 1,
 }.items():
@@ -30,11 +30,23 @@ for _name in ("stream", "score"):
     _register_stub(wallets_app, _name, 4)
 
 
+@app.command("tick")
+def tick_cmd() -> None:
+    """Collect every Hyperliquid venue into a five-minute observation."""
+    from datetime import UTC, datetime
+
+    from cdash.pipeline.tick import tick
+
+    raise typer.Exit(tick(data_paths(), now=datetime.now(UTC)))
+
+
 @app.command("validate")
 def validate_cmd() -> None:
     """Initialize local stores and report counts from a locked read-only session."""
+    from cdash.config import load_instruments
     from cdash.store import app_db, market
 
+    config = load_instruments()
     paths = data_paths()
     paths.ensure()
     with market.write_session(paths, "validate") as conn:
@@ -47,6 +59,15 @@ def validate_cmd() -> None:
         for (table,) in conn.execute("SHOW TABLES").fetchall():
             count = conn.execute(f"SELECT count(*) FROM {market.identifier(table)}").fetchone()[0]
             typer.echo(f"{table}: {count}")
+
+        unknown = {row[0] for row in conn.execute(
+            "SELECT instrument_id FROM instruments WHERE asset_class = 'unclassified'"
+        ).fetchall()}
+        unknown.update(key for key, value in config.instruments.items()
+                       if value.asset_class == 'unclassified')
+        typer.echo("Unclassified instruments (config and observed markets):")
+        for instrument_id in sorted(unknown):
+            typer.echo(instrument_id)
 
 
 @app.command("paths")

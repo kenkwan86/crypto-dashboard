@@ -1,0 +1,1528 @@
+# Reviewed against recorded HL fixtures and v1 venue/instrument names, 2026-12-07.
+# Uncertain identities remain explicit; calendars do not imply a cash feed exists.
+venue_defaults:
+  hl:main:
+    asset_class: crypto
+    session_calendar: none
+base_normalization:
+- prefix: k
+  size_multiplier: 1000
+- prefix: '1000'
+  size_multiplier: 1000
+instruments:
+  hl:abcd:USA500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:cash:AMZN:
+    asset_class: equity
+    underlying: AMZN
+    session_calendar: NYSE
+  hl:cash:BTC:
+    asset_class: crypto
+    underlying: BTC
+    session_calendar: none
+  hl:cash:CAR:
+    asset_class: equity
+    underlying: CAR
+    session_calendar: NYSE
+  hl:cash:ETH:
+    asset_class: crypto
+    underlying: ETH
+    session_calendar: none
+  hl:cash:EWY:
+    asset_class: equity
+    underlying: EWY
+    session_calendar: NYSE
+  hl:cash:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:cash:GOOGL:
+    asset_class: equity
+    underlying: GOOGL
+    session_calendar: NYSE
+  hl:cash:HOOD:
+    asset_class: equity
+    underlying: HOOD
+    session_calendar: NYSE
+  hl:cash:INTC:
+    asset_class: equity
+    underlying: INTC
+    session_calendar: NYSE
+  hl:cash:KWEB:
+    asset_class: equity
+    underlying: KWEB
+    session_calendar: NYSE
+  hl:cash:META:
+    asset_class: equity
+    underlying: META
+    session_calendar: NYSE
+  hl:cash:MSFT:
+    asset_class: equity
+    underlying: MSFT
+    session_calendar: NYSE
+  hl:cash:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:cash:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:cash:TSLA:
+    asset_class: equity
+    underlying: TSLA
+    session_calendar: NYSE
+  hl:cash:USA500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:cash:WTI:
+    asset_class: commodity
+    underlying: WTI
+    session_calendar: none
+  hl:flx:BTC:
+    asset_class: crypto
+    underlying: BTC
+    session_calendar: none
+  hl:flx:COIN:
+    asset_class: equity
+    underlying: COIN
+    session_calendar: NYSE
+  hl:flx:COPPER:
+    asset_class: commodity
+    underlying: COPPER
+    session_calendar: none
+  hl:flx:CRCL:
+    asset_class: equity
+    underlying: CRCL
+    session_calendar: NYSE
+  hl:flx:GAS:
+    asset_class: commodity
+    underlying: GAS
+    session_calendar: none
+  hl:flx:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:flx:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:flx:OIL:
+    asset_class: commodity
+    underlying: OIL
+    session_calendar: none
+  hl:flx:PALLADIUM:
+    asset_class: commodity
+    underlying: PALLADIUM
+    session_calendar: none
+  hl:flx:PLATINUM:
+    asset_class: commodity
+    underlying: PLATINUM
+    session_calendar: none
+  hl:flx:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:flx:TSLA:
+    asset_class: equity
+    underlying: TSLA
+    session_calendar: NYSE
+  hl:flx:USA100:
+    asset_class: index
+    underlying: NDX
+    session_calendar: NYSE
+  hl:flx:USA500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:flx:USDE:
+    asset_class: crypto
+    underlying: USDE
+    session_calendar: none
+  hl:flx:XMR:
+    asset_class: crypto
+    underlying: XMR
+    session_calendar: none
+  hl:hyna:1000PEPE:
+    asset_class: crypto
+    underlying: 1000PEPE
+    session_calendar: none
+  hl:hyna:ADA:
+    asset_class: crypto
+    underlying: ADA
+    session_calendar: none
+  hl:hyna:BASED:
+    asset_class: crypto
+    underlying: BASED
+    session_calendar: none
+  hl:hyna:BCH:
+    asset_class: crypto
+    underlying: BCH
+    session_calendar: none
+  hl:hyna:BNB:
+    asset_class: crypto
+    underlying: BNB
+    session_calendar: none
+  hl:hyna:BTC:
+    asset_class: crypto
+    underlying: BTC
+    session_calendar: none
+  hl:hyna:DOGE:
+    asset_class: crypto
+    underlying: DOGE
+    session_calendar: none
+  hl:hyna:ENA:
+    asset_class: crypto
+    underlying: ENA
+    session_calendar: none
+  hl:hyna:ETH:
+    asset_class: crypto
+    underlying: ETH
+    session_calendar: none
+  hl:hyna:FARTCOIN:
+    asset_class: crypto
+    underlying: FARTCOIN
+    session_calendar: none
+  hl:hyna:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:hyna:HYPE:
+    asset_class: crypto
+    underlying: HYPE
+    session_calendar: none
+  hl:hyna:IP:
+    asset_class: crypto
+    underlying: IP
+    session_calendar: none
+  hl:hyna:LIGHTER:
+    asset_class: crypto
+    underlying: LIGHTER
+    session_calendar: none
+  hl:hyna:LINK:
+    asset_class: crypto
+    underlying: LINK
+    session_calendar: none
+  hl:hyna:LIT:
+    asset_class: crypto
+    underlying: LIT
+    session_calendar: none
+  hl:hyna:LTC:
+    asset_class: crypto
+    underlying: LTC
+    session_calendar: none
+  hl:hyna:PUMP:
+    asset_class: crypto
+    underlying: PUMP
+    session_calendar: none
+  hl:hyna:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:hyna:SOL:
+    asset_class: crypto
+    underlying: SOL
+    session_calendar: none
+  hl:hyna:SUI:
+    asset_class: crypto
+    underlying: SUI
+    session_calendar: none
+  hl:hyna:XMR:
+    asset_class: crypto
+    underlying: XMR
+    session_calendar: none
+  hl:hyna:XPL:
+    asset_class: crypto
+    underlying: XPL
+    session_calendar: none
+  hl:hyna:XRP:
+    asset_class: crypto
+    underlying: XRP
+    session_calendar: none
+  hl:hyna:ZEC:
+    asset_class: crypto
+    underlying: ZEC
+    session_calendar: none
+  hl:io:AAPL:
+    asset_class: equity
+    underlying: AAPL
+    session_calendar: NYSE
+  hl:io:AMD:
+    asset_class: equity
+    underlying: AMD
+    session_calendar: NYSE
+  hl:io:ANTH:
+    asset_class: pre_ipo
+    underlying: Anthropic
+    session_calendar: none
+  hl:io:CRCL:
+    asset_class: equity
+    underlying: CRCL
+    session_calendar: NYSE
+  hl:io:DRAM:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:io:EWY:
+    asset_class: equity
+    underlying: EWY
+    session_calendar: NYSE
+  hl:io:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:io:GOOGL:
+    asset_class: equity
+    underlying: GOOGL
+    session_calendar: NYSE
+  hl:io:GPRO:
+    asset_class: equity
+    underlying: GPRO
+    session_calendar: NYSE
+  hl:io:H100:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:io:INTC:
+    asset_class: equity
+    underlying: INTC
+    session_calendar: NYSE
+  hl:io:IONQ:
+    asset_class: equity
+    underlying: IONQ
+    session_calendar: NYSE
+  hl:io:META:
+    asset_class: equity
+    underlying: META
+    session_calendar: NYSE
+  hl:io:MOONSHOT:
+    asset_class: pre_ipo
+    underlying: MOONSHOT
+    session_calendar: none
+  hl:io:MU:
+    asset_class: equity
+    underlying: MU
+    session_calendar: NYSE
+  hl:io:NBIS:
+    asset_class: equity
+    underlying: NBIS
+    session_calendar: NYSE
+  hl:io:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:io:NVDL:
+    asset_class: equity
+    underlying: NVDL
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:io:OAI:
+    asset_class: pre_ipo
+    underlying: OpenAI
+    session_calendar: none
+  hl:io:PRL:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:io:SBE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:io:SKHX:
+    asset_class: equity
+    underlying: SK Hynix
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:io:SNDK:
+    asset_class: equity
+    underlying: SNDK
+    session_calendar: NYSE
+  hl:io:SOXL:
+    asset_class: equity
+    underlying: SOXL
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:io:SOXS:
+    asset_class: equity
+    underlying: SOXS
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:io:TCNT:
+    asset_class: equity
+    underlying: Tencent
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:io:XIAOMI:
+    asset_class: equity
+    underlying: XIAOMI
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:km:AAPL:
+    asset_class: equity
+    underlying: AAPL
+    session_calendar: NYSE
+  hl:km:BABA:
+    asset_class: equity
+    underlying: BABA
+    session_calendar: NYSE
+  hl:km:BMNR:
+    asset_class: equity
+    underlying: BMNR
+    session_calendar: NYSE
+  hl:km:EUR:
+    asset_class: fx
+    underlying: EUR
+    session_calendar: none
+  hl:km:GLDMINE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:km:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:km:GOOGL:
+    asset_class: equity
+    underlying: GOOGL
+    session_calendar: NYSE
+  hl:km:JPN225:
+    asset_class: index
+    underlying: JPN225
+    session_calendar: none
+  hl:km:MU:
+    asset_class: equity
+    underlying: MU
+    session_calendar: NYSE
+  hl:km:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:km:PLTR:
+    asset_class: equity
+    underlying: PLTR
+    session_calendar: NYSE
+  hl:km:RTX:
+    asset_class: equity
+    underlying: RTX
+    session_calendar: NYSE
+  hl:km:SEMI:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:km:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:km:SMALL2000:
+    asset_class: index
+    underlying: SMALL2000
+    session_calendar: NYSE
+  hl:km:TENCENT:
+    asset_class: equity
+    underlying: TENCENT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:km:TSLA:
+    asset_class: equity
+    underlying: TSLA
+    session_calendar: NYSE
+  hl:km:US500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:km:USBOND:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Bond or yield exposure; the current asset-class taxonomy has no fixed-income
+      category. Contract identity needs verification.
+  hl:km:USENERGY:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:km:USOIL:
+    asset_class: commodity
+    underlying: USOIL
+    session_calendar: none
+  hl:km:USTECH:
+    asset_class: index
+    underlying: NDX
+    session_calendar: NYSE
+  hl:km:XIAOMI:
+    asset_class: equity
+    underlying: XIAOMI
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:mkts:AAPL:
+    asset_class: equity
+    underlying: AAPL
+    session_calendar: NYSE
+  hl:mkts:BABA:
+    asset_class: equity
+    underlying: BABA
+    session_calendar: NYSE
+  hl:mkts:BMNR:
+    asset_class: equity
+    underlying: BMNR
+    session_calendar: NYSE
+  hl:mkts:BVIV:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:mkts:EUR:
+    asset_class: fx
+    underlying: EUR
+    session_calendar: none
+  hl:mkts:GLDMINE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:mkts:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:mkts:GOOGL:
+    asset_class: equity
+    underlying: GOOGL
+    session_calendar: NYSE
+  hl:mkts:JPN225:
+    asset_class: index
+    underlying: JPN225
+    session_calendar: none
+  hl:mkts:MU:
+    asset_class: equity
+    underlying: MU
+    session_calendar: NYSE
+  hl:mkts:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:mkts:PLTR:
+    asset_class: equity
+    underlying: PLTR
+    session_calendar: NYSE
+  hl:mkts:RTX:
+    asset_class: equity
+    underlying: RTX
+    session_calendar: NYSE
+  hl:mkts:SEMI:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:mkts:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:mkts:SMALL2000:
+    asset_class: index
+    underlying: SMALL2000
+    session_calendar: NYSE
+  hl:mkts:TENCENT:
+    asset_class: equity
+    underlying: TENCENT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:mkts:TSLA:
+    asset_class: equity
+    underlying: TSLA
+    session_calendar: NYSE
+  hl:mkts:US500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:mkts:USBOND:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Bond or yield exposure; the current asset-class taxonomy has no fixed-income
+      category. Contract identity needs verification.
+  hl:mkts:USENERGY:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:mkts:USOIL:
+    asset_class: commodity
+    underlying: USOIL
+    session_calendar: none
+  hl:mkts:USTECH:
+    asset_class: index
+    underlying: NDX
+    session_calendar: NYSE
+  hl:mkts:XIAOMI:
+    asset_class: equity
+    underlying: XIAOMI
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:para:10Y:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Bond or yield exposure; the current asset-class taxonomy has no fixed-income
+      category. Contract identity needs verification.
+  hl:para:2Y:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Bond or yield exposure; the current asset-class taxonomy has no fixed-income
+      category. Contract identity needs verification.
+  hl:para:30Y:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Bond or yield exposure; the current asset-class taxonomy has no fixed-income
+      category. Contract identity needs verification.
+  hl:para:AAOI:
+    asset_class: equity
+    underlying: AAOI
+    session_calendar: NYSE
+  hl:para:ANSEM:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:ANTH:
+    asset_class: pre_ipo
+    underlying: Anthropic
+    session_calendar: none
+  hl:para:AVGO:
+    asset_class: equity
+    underlying: AVGO
+    session_calendar: NYSE
+  hl:para:BTCD:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:CAMBRICON:
+    asset_class: equity
+    underlying: CAMBRICON
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:para:CIEN:
+    asset_class: equity
+    underlying: CIEN
+    session_calendar: NYSE
+  hl:para:CIFR:
+    asset_class: equity
+    underlying: CIFR
+    session_calendar: NYSE
+  hl:para:COHR:
+    asset_class: equity
+    underlying: COHR
+    session_calendar: NYSE
+  hl:para:CRDO:
+    asset_class: equity
+    underlying: CRDO
+    session_calendar: NYSE
+  hl:para:CRWD:
+    asset_class: equity
+    underlying: CRWD
+    session_calendar: NYSE
+  hl:para:DRV:
+    asset_class: equity
+    underlying: DRV
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:para:GDX:
+    asset_class: equity
+    underlying: GDX
+    session_calendar: NYSE
+  hl:para:GLW:
+    asset_class: equity
+    underlying: GLW
+    session_calendar: NYSE
+  hl:para:H100:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:HYPE2:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:IGV:
+    asset_class: equity
+    underlying: IGV
+    session_calendar: NYSE
+  hl:para:INNOLIGHT:
+    asset_class: equity
+    underlying: INNOLIGHT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:para:IREN:
+    asset_class: equity
+    underlying: IREN
+    session_calendar: NYSE
+  hl:para:LRCX:
+    asset_class: equity
+    underlying: LRCX
+    session_calendar: NYSE
+  hl:para:MELI:
+    asset_class: equity
+    underlying: MELI
+    session_calendar: NYSE
+  hl:para:NAVER:
+    asset_class: equity
+    underlying: NAVER
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:para:NET:
+    asset_class: equity
+    underlying: NET
+    session_calendar: NYSE
+  hl:para:OTHERS:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:PAPER:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:RDDT:
+    asset_class: equity
+    underlying: RDDT
+    session_calendar: NYSE
+  hl:para:SMCI:
+    asset_class: equity
+    underlying: SMCI
+    session_calendar: NYSE
+  hl:para:SMH:
+    asset_class: equity
+    underlying: SMH
+    session_calendar: NYSE
+  hl:para:SOFI:
+    asset_class: equity
+    underlying: SOFI
+    session_calendar: NYSE
+  hl:para:STX:
+    asset_class: equity
+    underlying: STX
+    session_calendar: NYSE
+  hl:para:TENCENT:
+    asset_class: equity
+    underlying: TENCENT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:para:TER:
+    asset_class: equity
+    underlying: TER
+    session_calendar: NYSE
+  hl:para:TOTAL2:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:TREAD:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:TTWO:
+    asset_class: equity
+    underlying: TTWO
+    session_calendar: NYSE
+  hl:para:UNITREE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:VAR:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:para:VST:
+    asset_class: equity
+    underlying: VST
+    session_calendar: NYSE
+  hl:vntl:ANTHROPIC:
+    asset_class: pre_ipo
+    underlying: Anthropic
+    session_calendar: none
+  hl:vntl:BIOTECH:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:DEFENSE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:ENERGY:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:GOLDJM:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:INFOTECH:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:MAG7:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:NUCLEAR:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:OPENAI:
+    asset_class: pre_ipo
+    underlying: OpenAI
+    session_calendar: none
+  hl:vntl:ROBOT:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:SEMIS:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:SILVERJM:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:vntl:SOY:
+    asset_class: commodity
+    underlying: SOY
+    session_calendar: none
+  hl:vntl:SPACEX:
+    asset_class: pre_ipo
+    underlying: SpaceX
+    session_calendar: none
+  hl:vntl:WHEAT:
+    asset_class: commodity
+    underlying: WHEAT
+    session_calendar: none
+  hl:xyz:AAOI:
+    asset_class: equity
+    underlying: AAOI
+    session_calendar: NYSE
+  hl:xyz:AAPL:
+    asset_class: equity
+    underlying: AAPL
+    session_calendar: NYSE
+  hl:xyz:ACN:
+    asset_class: equity
+    underlying: ACN
+    session_calendar: NYSE
+  hl:xyz:ALUMINIUM:
+    asset_class: commodity
+    underlying: ALUMINIUM
+    session_calendar: none
+  hl:xyz:AMAT:
+    asset_class: equity
+    underlying: AMAT
+    session_calendar: NYSE
+  hl:xyz:AMD:
+    asset_class: equity
+    underlying: AMD
+    session_calendar: NYSE
+  hl:xyz:AMEC:
+    asset_class: equity
+    underlying: AMEC
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:AMZN:
+    asset_class: equity
+    underlying: AMZN
+    session_calendar: NYSE
+  hl:xyz:ANT:
+    asset_class: pre_ipo
+    underlying: Anthropic
+    session_calendar: none
+  hl:xyz:APP:
+    asset_class: equity
+    underlying: APP
+    session_calendar: NYSE
+  hl:xyz:ARM:
+    asset_class: equity
+    underlying: ARM
+    session_calendar: NYSE
+  hl:xyz:ASML:
+    asset_class: equity
+    underlying: ASML
+    session_calendar: NYSE
+  hl:xyz:AVGO:
+    asset_class: equity
+    underlying: AVGO
+    session_calendar: NYSE
+  hl:xyz:BABA:
+    asset_class: equity
+    underlying: BABA
+    session_calendar: NYSE
+  hl:xyz:BB:
+    asset_class: equity
+    underlying: BB
+    session_calendar: NYSE
+  hl:xyz:BE:
+    asset_class: equity
+    underlying: BE
+    session_calendar: NYSE
+  hl:xyz:BIRD:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:BMNR:
+    asset_class: equity
+    underlying: BMNR
+    session_calendar: NYSE
+  hl:xyz:BOT:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:BRENTOIL:
+    asset_class: commodity
+    underlying: BRENTOIL
+    session_calendar: none
+  hl:xyz:BX:
+    asset_class: equity
+    underlying: BX
+    session_calendar: NYSE
+  hl:xyz:CAMBRICON:
+    asset_class: equity
+    underlying: CAMBRICON
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:CATL:
+    asset_class: equity
+    underlying: CATL
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:CBRS:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:CL:
+    asset_class: commodity
+    underlying: CL
+    session_calendar: none
+  hl:xyz:COHR:
+    asset_class: equity
+    underlying: COHR
+    session_calendar: NYSE
+  hl:xyz:COIN:
+    asset_class: equity
+    underlying: COIN
+    session_calendar: NYSE
+  hl:xyz:COPPER:
+    asset_class: commodity
+    underlying: COPPER
+    session_calendar: none
+  hl:xyz:CORN:
+    asset_class: commodity
+    underlying: CORN
+    session_calendar: none
+  hl:xyz:COST:
+    asset_class: equity
+    underlying: COST
+    session_calendar: NYSE
+  hl:xyz:CRCL:
+    asset_class: equity
+    underlying: CRCL
+    session_calendar: NYSE
+  hl:xyz:CRWD:
+    asset_class: equity
+    underlying: CRWD
+    session_calendar: NYSE
+  hl:xyz:CRWV:
+    asset_class: equity
+    underlying: CRWV
+    session_calendar: NYSE
+  hl:xyz:CVX:
+    asset_class: equity
+    underlying: CVX
+    session_calendar: NYSE
+  hl:xyz:CXMT:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:DELL:
+    asset_class: equity
+    underlying: DELL
+    session_calendar: NYSE
+  hl:xyz:DKNG:
+    asset_class: equity
+    underlying: DKNG
+    session_calendar: NYSE
+  hl:xyz:DRAM:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:DXY:
+    asset_class: fx
+    underlying: DXY
+    session_calendar: none
+  hl:xyz:EBAY:
+    asset_class: equity
+    underlying: EBAY
+    session_calendar: NYSE
+  hl:xyz:EUR:
+    asset_class: fx
+    underlying: EUR
+    session_calendar: none
+  hl:xyz:EWJ:
+    asset_class: equity
+    underlying: EWJ
+    session_calendar: NYSE
+  hl:xyz:EWT:
+    asset_class: equity
+    underlying: EWT
+    session_calendar: NYSE
+  hl:xyz:EWY:
+    asset_class: equity
+    underlying: EWY
+    session_calendar: NYSE
+  hl:xyz:EWZ:
+    asset_class: equity
+    underlying: EWZ
+    session_calendar: NYSE
+  hl:xyz:GBP:
+    asset_class: fx
+    underlying: GBP
+    session_calendar: none
+  hl:xyz:GEV:
+    asset_class: equity
+    underlying: GEV
+    session_calendar: NYSE
+  hl:xyz:GIGADEV:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:GLW:
+    asset_class: equity
+    underlying: GLW
+    session_calendar: NYSE
+  hl:xyz:GME:
+    asset_class: equity
+    underlying: GME
+    session_calendar: NYSE
+  hl:xyz:GOLD:
+    asset_class: commodity
+    underlying: GOLD
+    session_calendar: none
+  hl:xyz:GOOGL:
+    asset_class: equity
+    underlying: GOOGL
+    session_calendar: NYSE
+  hl:xyz:H100:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:HIMS:
+    asset_class: equity
+    underlying: HIMS
+    session_calendar: NYSE
+  hl:xyz:HO:
+    asset_class: commodity
+    underlying: HO
+    session_calendar: none
+    note: Heating oil.
+  hl:xyz:HOOD:
+    asset_class: equity
+    underlying: HOOD
+    session_calendar: NYSE
+  hl:xyz:HYUNDAI:
+    asset_class: equity
+    underlying: HYUNDAI
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:IBIDEN:
+    asset_class: equity
+    underlying: IBIDEN
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:IBM:
+    asset_class: equity
+    underlying: IBM
+    session_calendar: NYSE
+  hl:xyz:IBOV:
+    asset_class: index
+    underlying: IBOV
+    session_calendar: none
+  hl:xyz:ICE:
+    asset_class: equity
+    underlying: ICE
+    session_calendar: NYSE
+  hl:xyz:INNOLIGHT:
+    asset_class: equity
+    underlying: INNOLIGHT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:INTC:
+    asset_class: equity
+    underlying: INTC
+    session_calendar: NYSE
+  hl:xyz:IREN:
+    asset_class: equity
+    underlying: IREN
+    session_calendar: NYSE
+  hl:xyz:JIO:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:JP225:
+    asset_class: index
+    underlying: JP225
+    session_calendar: none
+  hl:xyz:JPY:
+    asset_class: fx
+    underlying: JPY
+    session_calendar: none
+  hl:xyz:KIOXIA:
+    asset_class: equity
+    underlying: Kioxia
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:KORU:
+    asset_class: equity
+    underlying: KORU
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:xyz:KR200:
+    asset_class: index
+    underlying: KR200
+    session_calendar: none
+  hl:xyz:KRW:
+    asset_class: fx
+    underlying: KRW
+    session_calendar: none
+  hl:xyz:KSTR:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:LITE:
+    asset_class: equity
+    underlying: LITE
+    session_calendar: NYSE
+  hl:xyz:LLY:
+    asset_class: equity
+    underlying: LLY
+    session_calendar: NYSE
+  hl:xyz:LRCX:
+    asset_class: equity
+    underlying: LRCX
+    session_calendar: NYSE
+  hl:xyz:LYTE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:MAGS:
+    asset_class: equity
+    underlying: MAGS
+    session_calendar: NYSE
+    note: Magnificent Seven equity ETF.
+  hl:xyz:MELI:
+    asset_class: equity
+    underlying: MELI
+    session_calendar: NYSE
+  hl:xyz:META:
+    asset_class: equity
+    underlying: META
+    session_calendar: NYSE
+  hl:xyz:MINIMAX:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:MRNA:
+    asset_class: equity
+    underlying: MRNA
+    session_calendar: NYSE
+  hl:xyz:MRVL:
+    asset_class: equity
+    underlying: MRVL
+    session_calendar: NYSE
+  hl:xyz:MSFT:
+    asset_class: equity
+    underlying: MSFT
+    session_calendar: NYSE
+  hl:xyz:MSTR:
+    asset_class: equity
+    underlying: MSTR
+    session_calendar: NYSE
+  hl:xyz:MU:
+    asset_class: equity
+    underlying: MU
+    session_calendar: NYSE
+  hl:xyz:MUU:
+    asset_class: equity
+    underlying: MUU
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:xyz:NATGAS:
+    asset_class: commodity
+    underlying: NATGAS
+    session_calendar: none
+  hl:xyz:NBIS:
+    asset_class: equity
+    underlying: NBIS
+    session_calendar: NYSE
+  hl:xyz:NCLD:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:NET:
+    asset_class: equity
+    underlying: NET
+    session_calendar: NYSE
+  hl:xyz:NFLX:
+    asset_class: equity
+    underlying: NFLX
+    session_calendar: NYSE
+  hl:xyz:NIFTY:
+    asset_class: index
+    underlying: NIFTY
+    session_calendar: none
+  hl:xyz:NOK:
+    asset_class: equity
+    underlying: NOK
+    session_calendar: NYSE
+  hl:xyz:NOW:
+    asset_class: equity
+    underlying: NOW
+    session_calendar: NYSE
+  hl:xyz:NU:
+    asset_class: equity
+    underlying: NU
+    session_calendar: NYSE
+  hl:xyz:NVDA:
+    asset_class: equity
+    underlying: NVDA
+    session_calendar: NYSE
+  hl:xyz:ORCL:
+    asset_class: equity
+    underlying: ORCL
+    session_calendar: NYSE
+  hl:xyz:OURA:
+    asset_class: pre_ipo
+    underlying: OURA
+    session_calendar: none
+  hl:xyz:PALLADIUM:
+    asset_class: commodity
+    underlying: PALLADIUM
+    session_calendar: none
+  hl:xyz:PANW:
+    asset_class: equity
+    underlying: PANW
+    session_calendar: NYSE
+  hl:xyz:PLATINUM:
+    asset_class: commodity
+    underlying: PLATINUM
+    session_calendar: none
+  hl:xyz:PLTR:
+    asset_class: equity
+    underlying: PLTR
+    session_calendar: NYSE
+  hl:xyz:PURRDAT:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:QCOM:
+    asset_class: equity
+    underlying: QCOM
+    session_calendar: NYSE
+  hl:xyz:QNT:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:RBLX:
+    asset_class: equity
+    underlying: RBLX
+    session_calendar: NYSE
+  hl:xyz:RDDT:
+    asset_class: equity
+    underlying: RDDT
+    session_calendar: NYSE
+  hl:xyz:RELIANCE:
+    asset_class: equity
+    underlying: RELIANCE
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:RIVN:
+    asset_class: equity
+    underlying: RIVN
+    session_calendar: NYSE
+  hl:xyz:RKLB:
+    asset_class: equity
+    underlying: RKLB
+    session_calendar: NYSE
+  hl:xyz:SHAZ:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:SHEIN:
+    asset_class: pre_ipo
+    underlying: SHEIN
+    session_calendar: none
+  hl:xyz:SILVER:
+    asset_class: commodity
+    underlying: SILVER
+    session_calendar: none
+  hl:xyz:SKHX:
+    asset_class: equity
+    underlying: SK Hynix
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:SKHY:
+    asset_class: equity
+    underlying: SK Hynix
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:SMCI:
+    asset_class: equity
+    underlying: SMCI
+    session_calendar: NYSE
+  hl:xyz:SMH:
+    asset_class: equity
+    underlying: SMH
+    session_calendar: NYSE
+  hl:xyz:SMSN:
+    asset_class: equity
+    underlying: Samsung
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:SNAP:
+    asset_class: equity
+    underlying: SNAP
+    session_calendar: NYSE
+  hl:xyz:SNDK:
+    asset_class: equity
+    underlying: SNDK
+    session_calendar: NYSE
+  hl:xyz:SNOW:
+    asset_class: equity
+    underlying: SNOW
+    session_calendar: NYSE
+  hl:xyz:SNXX:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:SOFTBANK:
+    asset_class: equity
+    underlying: SOFTBANK
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:SOXL:
+    asset_class: equity
+    underlying: SOXL
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:xyz:SOXS:
+    asset_class: equity
+    underlying: SOXS
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:xyz:SP500:
+    asset_class: index
+    underlying: SPX
+    session_calendar: NYSE
+  hl:xyz:SPCX:
+    asset_class: pre_ipo
+    underlying: SpaceX
+    session_calendar: none
+  hl:xyz:STRC:
+    asset_class: equity
+    underlying: STRC
+    session_calendar: NYSE
+  hl:xyz:STX:
+    asset_class: equity
+    underlying: STX
+    session_calendar: NYSE
+  hl:xyz:TENCENT:
+    asset_class: equity
+    underlying: TENCENT
+    session_calendar: none
+    note: Non-US listing; no cash reference.
+  hl:xyz:TLT:
+    asset_class: equity
+    underlying: TLT
+    session_calendar: NYSE
+    note: Bond ETF.
+  hl:xyz:TQQQ:
+    asset_class: equity
+    underlying: TQQQ
+    session_calendar: NYSE
+    note: Leveraged ETF; returns include leverage and daily reset effects.
+  hl:xyz:TSLA:
+    asset_class: equity
+    underlying: TSLA
+    session_calendar: NYSE
+  hl:xyz:TSM:
+    asset_class: equity
+    underlying: TSM
+    session_calendar: NYSE
+  hl:xyz:TTF:
+    asset_class: commodity
+    underlying: TTF
+    session_calendar: none
+  hl:xyz:TTWO:
+    asset_class: equity
+    underlying: TTWO
+    session_calendar: NYSE
+  hl:xyz:TWST:
+    asset_class: equity
+    underlying: TWST
+    session_calendar: NYSE
+  hl:xyz:UMC:
+    asset_class: equity
+    underlying: UMC
+    session_calendar: NYSE
+  hl:xyz:UNITREE:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:URANIUM:
+    asset_class: commodity
+    underlying: URANIUM
+    session_calendar: none
+  hl:xyz:URNM:
+    asset_class: equity
+    underlying: URNM
+    session_calendar: NYSE
+  hl:xyz:USAR:
+    asset_class: equity
+    underlying: USAR
+    session_calendar: NYSE
+  hl:xyz:VIX:
+    asset_class: index
+    underlying: VIX
+    session_calendar: NYSE
+  hl:xyz:VOL:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:WDC:
+    asset_class: equity
+    underlying: WDC
+    session_calendar: NYSE
+  hl:xyz:WHEAT:
+    asset_class: commodity
+    underlying: WHEAT
+    session_calendar: none
+  hl:xyz:WULF:
+    asset_class: equity
+    underlying: WULF
+    session_calendar: NYSE
+  hl:xyz:XBI:
+    asset_class: equity
+    underlying: XBI
+    session_calendar: NYSE
+  hl:xyz:XLE:
+    asset_class: equity
+    underlying: XLE
+    session_calendar: NYSE
+  hl:xyz:XYZ100:
+    asset_class: index
+    underlying: NDX
+    session_calendar: NYSE
+  hl:xyz:YMTC:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:ZHIPU:
+    asset_class: unclassified
+    underlying: null
+    session_calendar: none
+    note: Identity or product exposure needs verification; no classification inferred
+      from the ticker.
+  hl:xyz:ZM:
+    asset_class: equity
+    underlying: ZM
+    session_calendar: NYSE
