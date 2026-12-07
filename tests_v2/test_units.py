@@ -134,3 +134,13 @@ def test_web_unit_contract():
     assert unit[('Service', 'ExecStartPre')] == [
         '/usr/bin/timeout 60 /bin/sh -c \'until [ -n "$(tailscale ip -4 2>/dev/null)" ]; do sleep 1; done\''
     ]
+
+
+def test_wallet_stream_unit():
+    unit = directives(UNITS / 'cdash-wallet-stream.service')
+    for key, value in {
+        'Type': 'simple', 'Restart': 'always', 'RestartSec': '30',
+        'KillSignal': 'SIGTERM', 'TimeoutStopSec': '30', 'Nice': '10',
+        'ExecStart': f'{WORKTREE}/.venv/bin/cdash wallets stream',
+    }.items():
+        assert unit[('Service', key)] == [value]

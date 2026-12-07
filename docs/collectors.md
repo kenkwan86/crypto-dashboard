@@ -294,3 +294,25 @@ history. Discovery timestamps are not treated as exchange listing dates. Request
 shared budget and 429 handling. Writes commit per coin, including successful pages before a
 later failure; errors are recorded and other coins continue. All native history uses writer
 `cdash`. These commands use the configured v2 root; offline tests use temporary roots only.
+
+### v2 wallet stream and spool (step 4a)
+
+`cdash wallets stream` ports the phase 0b aggregation, replay high-water marks,
+reconnects and SIGTERM flush. It reads the serving generation's `latest_snapshots`
+for listed HIP-3 markets and the top 30 main markets by USD OI. With no valid
+generation, it names an HTTP fallback in `status/wallet-stream.json` and fetches
+through the shared Hyperliquid budget and 429 backoff. It never opens DuckDB.
+
+Minute/address/instrument/side aggregates are fsynced and renamed from
+`spool/wallet_trades/<batch-id>.parquet.tmp` to `.parquet`; no raw trades are kept.
+Tick ingests complete batches, sums daily activity, discovers wallets, and records
+batch ids in the same transaction. Only committed files are deleted. `wallet_seen`
+is replaced each tick with addresses from newly ingested batches, including delayed
+trades, for step 4d. Wallet discovery keeps the existing `first_seen_at` and
+`last_seen_at` column names and preserves an existing discovery source.
+Migration 0010 normalizes activity instrument ids to `hl:<coin>`; the v1 importer
+uses that key too. Unknown side totals in historical imports remain NULL rather
+than claiming zero; newly streamed rows have both side totals and trade bounds.
+
+The stream unit runs alongside v1 (one additional public websocket connection).
+Install/start and live soak remain reviewer operations; no service is started by tests.

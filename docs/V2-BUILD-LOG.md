@@ -328,3 +328,11 @@ empty root, duckdb-not-imported test, publish-under-load test with no mixed gene
 live `tools/check_pages.py http://100.91.17.94:8502` all 200 (12 sidebar routes and one
 market per asset class, slowest 0.8 s). `cdash-web.service` enabled 13:41 UTC. v1's 8501 still
 200. Live `cdash collect` published history artifacts (6 min 49 s).
+### 2026-12-07 — step 4a: wallet stream and spool ingest
+Ported v1 replay/flush logic to cdash wallets stream; serving-only market selection with named budgeted HTTP fallback.
+Built transactional tick spool ingest, daily side totals, wallet discovery, per-tick wallet_seen and always-on service unit.
+Migration 0010 normalizes activity instrument_id; updated v1 importer; retained existing first_seen_at/last_seen_at names for compatibility.
+Checks: 317 offline tests pass; ruff clean; fresh /tmp-root validate applies ten migrations; scoped whitespace check clean.
+Tests: 18 v1 stream cases ported, refresh/CLI/unit checks, two-batch sums, rollback, replay-after-commit deletion and serving selection.
+No scope deviations or dependencies; test-only polling selector and unique basetemp handle sandbox wakeups/cleanup; transient quota recovered.
+No live calls, production writes, service changes or commits; no soak started. Ready for reviewer; next: step 4b.

@@ -1,0 +1,20 @@
+[Unit]
+Description=Crypto Dashboard v2 public wallet trade stream
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/kk/code/crypto-dashboard-v2
+Environment=CDASH_DATA=/home/kk/data/crypto-dashboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/kk/code/crypto-dashboard-v2/.venv/bin/cdash wallets stream
+Restart=always
+RestartSec=30
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Nice=10
+UMask=0022
+
+[Install]
+WantedBy=default.target

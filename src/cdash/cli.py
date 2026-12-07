@@ -26,7 +26,7 @@ for _name, _phase in {
     "brief": 5,
 }.items():
     _register_stub(app, _name, _phase)
-for _name in ("stream", "score"):
+for _name in ("score",):
     _register_stub(wallets_app, _name, 4)
 
 
@@ -241,3 +241,13 @@ def parity_v1_cmd(
 
 if __name__ == "__main__":
     app()
+
+
+@wallets_app.command("stream")
+def wallet_stream_cmd() -> None:
+    """Stream public wallet trades into atomic spool batches."""
+    import asyncio
+
+    from cdash.wallets.stream import serve
+
+    asyncio.run(serve())

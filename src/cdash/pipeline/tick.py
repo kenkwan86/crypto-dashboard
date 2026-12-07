@@ -18,6 +18,8 @@ from cdash.serving.publish import publish as publish_generation
 from cdash.serving.reader import open_current
 from cdash.sources.hyperliquid import Hyperliquid, SourceFailure, timestamp
 from cdash.store import market
+from cdash.wallets.spool import delete_committed
+from cdash.wallets.spool import ingest as ingest_spool
 
 
 def publish(paths, conn, now, run_id, stages, *, history=False):
@@ -91,7 +93,7 @@ def _tick(paths, now, client, config):
 
     status = 'failed' if not fetched else 'degraded' if events else 'ok'
     code = {'failed': 1, 'degraded': 3, 'ok': 0}[status]
-    # TODO later phases: spool ingest, wallet follow and fast setup checks.
+    # TODO later phases: wallet follow and fast setup checks.
     try:
         with market.write_session(paths, 'tick', wait_s=60) as conn:
             market.run_migrations(conn)
@@ -101,6 +103,8 @@ def _tick(paths, now, client, config):
                             for frame, caps in fetched)
                 funding_count = sum(ingest_funding(conn, frame, now, run_id)
                                     for frame, _ in fetched)
+                completed, spool_count = ingest_spool(conn, paths, now, run_id)
+                stages['wallet_spool'] = {'status': 'ok', 'rows': spool_count}
                 stages['ingest'] = {'status': 'ok', 'rows': count}
                 stages['publish'] = {'status': 'pending', 'rows': 0}
                 if events:
@@ -120,6 +124,7 @@ def _tick(paths, now, client, config):
             except BaseException:
                 conn.execute('ROLLBACK')
                 raise
+            delete_committed(completed)
     except LockBusy:
         events.append(dict(run_id=run_id, source='db', ts=now, severity='error',
                            stage='write', message='Database lock busy after 60 seconds'))

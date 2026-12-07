@@ -37,7 +37,7 @@ TARGETS = {'ohlcv': 'candles', 'open_interest': 'market_snapshots',
            'hl_snapshots': 'market_snapshots', 'hl_leaderboard': 'leaderboard_daily',
            'universe_history': 'universe_membership', 'universe-history': 'universe_membership',
            'activity': 'wallet_activity', 'universe': 'instruments'}
-IMPORT_KEYS = KEYS | {'wallet_activity': ['date', 'address', 'instrument']}
+IMPORT_KEYS = KEYS | {'wallet_activity': ['date', 'address', 'instrument_id']}
 
 
 def files(directory):
@@ -188,7 +188,8 @@ class Mapper:
             frame = pd.DataFrame(rows)
         elif table == 'activity':
             frame['date'] = pd.to_datetime(frame.ts, utc=True).dt.date
-            frame = frame.groupby(['date', 'address', 'instrument'], as_index=False).agg(
+            frame['instrument_id'] = 'hl:' + frame.instrument.str.removeprefix('hl:')
+            frame = frame.groupby(['date', 'address', 'instrument_id'], as_index=False).agg(
                 notional_usd=('notional_usd', 'sum'), trades=('trades', 'sum'))
             frame['writer'] = 'v1-activity'
         elif table in {'options_dvol', 'options_chain'}:
