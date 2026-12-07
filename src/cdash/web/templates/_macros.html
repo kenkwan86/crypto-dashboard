@@ -1,0 +1,9 @@
+{# Adapted from the Market Drivers HUD KPI macro; retain explicit time and source. #}
+{% macro tile(label, level, changes, source, as_of, trust_note) %}
+<section class="kpi">
+<div class="kpi-label">{{ label }}</div>
+<div class="kpi-value">{{ level if level is not none else 'Not available' }}</div>
+{% for period in ['1h', '24h', '7d'] %}<p class="kpi-sub">{{ period }}: {{ changes.get(period) if changes.get(period) is not none else 'Not available' }}</p>{% endfor %}
+<p class="note">{{ source }} · As of {{ as_of or 'Not available' }} · {{ trust_note }}</p>
+</section>
+{% endmacro %}

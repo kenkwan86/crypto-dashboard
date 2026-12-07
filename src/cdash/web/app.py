@@ -1,0 +1,83 @@
+"""HUD-style shell. Requests read one immutable serving generation, never market storage."""
+
+from pathlib import Path
+
+import plotly
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.gzip import GZipMiddleware
+
+from cdash.paths import DataPaths, data_paths
+from cdash.serving import reader
+
+HERE = Path(__file__).parent
+NAV_GROUPS = (
+    ('Now', (('Home', '/'),)),
+    ('Markets', (('Crypto', '/crypto'), ('Equity and macro', '/tradfi'))),
+    ('Positioning', (('Leverage', '/leverage'), ('Liquidations', '/liquidations'))),
+    ('Wallets', (('Top wallets', '/wallets'), ('Flow', '/flow'), ('Consensus', '/consensus'))),
+    ('Context', (('Regime', '/regime'),)),
+    ('Research', (('Setups', '/setups'), ('Lab', '/lab'))),
+    ('System', (('Data health', '/health'),)),
+)
+
+
+def health_context(snapshot):
+    """Present published facts only; missing operational history stays explicitly unknown."""
+    health = snapshot.json('health') or {}
+    sources = []
+    for name, value in health.get('per_source_status', {}).items():
+        item = value if isinstance(value, dict) else {'status': value}
+        sources.append({'source': name, **item})
+    latest = snapshot.table('latest_snapshots')
+    unknown = None
+    if latest is not None and {'asset_class', 'instrument_id'} <= set(latest.columns):
+        unknown = sorted(latest.loc[latest.asset_class == 'unclassified',
+                                    'instrument_id'].dropna().unique())
+    return dict(health=health, sources=sources, unclassified=unknown)
+
+
+def create_app(paths: DataPaths | None = None) -> FastAPI:
+    paths = paths if paths is not None else data_paths()
+    app = FastAPI(title='Crypto Dashboard')
+    app.state.paths = paths
+    templates = Jinja2Templates(directory=HERE / 'templates')
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+    @app.middleware('http')
+    async def serving_request(request: Request, call_next):
+        # HUD's host gate, extended to this machine's Tailscale names.
+        host = (request.url.hostname or '').lower()
+        if host not in {'100.91.17.94', 'localhost', '127.0.0.1', 'testserver'} and not host.startswith('kk-vps1'):
+            return PlainTextResponse('Invalid host header', status_code=400)
+        request.state.snapshot = reader.open_current(paths)
+        return await call_next(request)
+
+    app.mount('/static', StaticFiles(directory=HERE / 'static'), name='static')
+
+    @app.get('/vendor/plotly.min.js')
+    def plotly_js():
+        """HUD vendor route: serve the installed package, including its licence header."""
+        return FileResponse(Path(plotly.__file__).parent / 'package_data' / 'plotly.min.js',
+                            media_type='application/javascript',
+                            headers={'Cache-Control': 'public, max-age=2592000, immutable'})
+
+    def page(request: Request):
+        snapshot = request.state.snapshot
+        route = request.url.path
+        title = next((label for _, pages in NAV_GROUPS for label, path in pages
+                      if path == route), 'Market detail' if route.startswith('/m/') else 'Wallet profile')
+        phase = 4 if route in {'/wallets', '/flow', '/consensus'} or route.startswith('/wallet/') else 5 if route == '/setups' else None
+        return templates.TemplateResponse(request=request, name='page.html', context={
+            'snapshot': snapshot, 'nav_groups': NAV_GROUPS, 'title': title,
+            'phase': phase, **health_context(snapshot),
+        })
+
+    for _, pages in NAV_GROUPS:
+        for title, route in pages:
+            app.add_api_route(route, page, methods=['GET'], name=title)
+    app.add_api_route('/m/{instrument:path}', page, methods=['GET'])
+    app.add_api_route('/wallet/{address}', page, methods=['GET'])
+    return app

@@ -23,7 +23,7 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 for _name, _phase in {
     "weekly": 5, "setups": 5,
-    "brief": 5, "serve": 3,
+    "brief": 5,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
@@ -79,6 +79,18 @@ def import_v1_cmd(
 
     raise typer.Exit(import_v1(data_paths(), datetime.now(UTC), Path(source), dry_run=dry_run,
                               emit=typer.echo))
+
+
+@app.command("serve")
+def serve_cmd() -> None:
+    """Serve the immutable dashboard snapshots on the configured Tailscale address."""
+    import uvicorn
+
+    from cdash.settings import get_settings
+    from cdash.web.app import create_app
+
+    settings = get_settings()
+    uvicorn.run(create_app(data_paths()), host=settings.host, port=settings.port)
 
 
 @app.command("collect")

@@ -1,0 +1,23 @@
+<section class="panel">
+<header><h2>Sources</h2><span class="meta">Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }}</span></header>
+<div class="tablewrap"><table>
+<thead><tr><th>Source</th><th>Status</th><th>Last good time</th><th>Failing streak</th><th>Coverage</th></tr></thead>
+<tbody>{% for source in sources %}<tr><td>{{ source.source }}</td><td>{{ source.get('status', 'Not available') }}</td><td>{{ source.get('last_good_at') or 'Not available' }}</td><td>{{ source.get('failing_streak', 'Not available') }}</td><td>{{ source.get('coverage', 'Not available') }}{% if source.get('rows') is not none %} · {{ source.rows }} rows reported{% endif %}</td></tr>{% else %}<tr><td colspan="5">Source status not available.</td></tr>{% endfor %}</tbody>
+</table></div>
+</section>
+<section class="panel">
+<header><h2>Unclassified instruments</h2></header>
+<p class="note">Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }} · Count: {{ health.get('unclassified_instrument_count', 'Not available') }}</p>
+<p class="note">List from latest_snapshots · As of {{ snapshot.as_of or 'Not available' }}; instruments without a snapshot may be absent.</p>
+{% if unclassified is none %}<p>List not available.</p>{% elif unclassified %}<ul>{% for instrument in unclassified %}<li>{{ instrument }}</li>{% endfor %}</ul>{% else %}<p>No unclassified instruments in latest_snapshots.</p>{% endif %}
+</section>
+<section class="panel">
+<header><h2>Run times</h2></header>
+<p>Source: health artifact · As of {{ health.get('as_of') or snapshot.as_of or 'Not available' }}</p>
+<p>Run: {{ health.get('run_id', 'Not available') }}</p>
+<p>Run timings: {{ health.get('run_times', 'Not available') }}</p>
+</section>
+<section class="panel">
+<header><h2>Quality events</h2></header>
+{% for event in health.get('quality_events', []) %}<p>{{ event.source }} · {{ event.ts }} · {{ event.severity }} · {{ event.stage }}: {{ event.message }}</p>{% else %}<p>No quality events supplied in this generation.</p>{% endfor %}
+</section>

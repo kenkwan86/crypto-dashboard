@@ -1,0 +1,5 @@
+/* Crypto Dashboard additions to the HUD shell; upstream app.css is retained. */
+.trust-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.trust-chip { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+.wrap > .stamp { margin: 8px 0 24px; overflow-wrap: anywhere; }
+.tablewrap { overflow-x: auto; }

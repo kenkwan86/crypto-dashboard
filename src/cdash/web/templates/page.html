@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · Crypto Dashboard{% endblock %}
+{% block head %}Crypto derivatives{% endblock %}
+{% block body %}
+<h1>{{ title }}</h1>
+<p class="stamp">Source: serving generation {{ snapshot.generation_id or 'Not available' }} · As of {{ snapshot.as_of or 'Not available' }}</p>
+{% if request.url.path == '/health' %}
+{% include '_health.html' %}
+{% else %}
+<section class="panel"><h2>{{ title }}</h2><p class="note">{% if phase %}Arrives in phase {{ phase }}{% else %}Page analysis not available in this shell.{% endif %}</p></section>
+{% endif %}
+{% endblock %}

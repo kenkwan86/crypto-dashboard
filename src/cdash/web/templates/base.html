@@ -1,0 +1,41 @@
+{# Adapted from Market Drivers HUD templates/base.html. #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Crypto Dashboard{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_v() if asset_v is defined else 0 }}">
+<link rel="stylesheet" href="/static/cdash.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+<aside class="sidebar" id="navigation">
+<a class="brand" href="/">Crypto Dashboard</a>
+<nav aria-label="Main navigation">
+{% for group, pages in nav_groups %}
+<div class="group-label">{{ group }}</div>
+{% for label, route in pages %}<a class="nav-item" href="{{ route }}{{ read_q if read_q is defined else (gen_q if gen_q is defined else "") }}" {% if request.url.path == route %}aria-current="page"{% endif %}><span class="nav-label">{{ label }}</span></a>{% endfor %}
+{% endfor %}
+</nav></aside>
+<div class="workspace">
+<header class="topbar">
+<button class="menu-toggle btn" type="button" aria-controls="navigation" aria-expanded="false" onclick="document.body.classList.toggle('menu-open');this.setAttribute('aria-expanded',document.body.classList.contains('menu-open'))">Menu</button>
+{% block head %}{% endblock %}
+</header>
+<main class="wrap{% if slug is defined and slug and slug not in ('home', 'tape', 'news') %} market-page{% endif %}" id="main">
+{% if snapshot.stale_note %}<div class="banner" role="alert">{{ snapshot.stale_note }}</div>{% endif %}
+{% include '_trust.html' %}
+{% if snapshot.kind == 'empty' %}<div class="empty">No data yet. Run <code>cdash tick</code>.</div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+</div></div>
+{% block side %}{% endblock %}
+<script src="/static/charts.js" defer></script>
+<script src="/vendor/plotly.min.js" defer></script>
+<script src="/static/plotly-charts.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

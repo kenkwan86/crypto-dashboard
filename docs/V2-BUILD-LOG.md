@@ -266,3 +266,18 @@ row per key, so it cannot reproduce them). Listed in `config/parity_known_differ
 Fixed on the way: v1-compatible views exposed Hyperliquid coins outside v1's universe
 (coverage 843 vs 655 rows) and one options-chain row resolved a same-key tie differently
 (ETH ATM IV 50.78 vs 50.79); both now match. The run takes about 5 minutes.
+### 2026-12-07 — step 3b: web shell and Health
+Built serving-only FastAPI shell, copied HUD assets/palette, grouped navigation, trust strip, tiles, Health and `cdash serve`.
+Checks: 249 offline tests pass (19 new web checks); ruff and scoped whitespace checks clean.
+Missing health history/timings/coverage stay explicitly unavailable; unclassified list uses latest_snapshots with its limitation labelled.
+Test-only polling selector handles sandbox-denied socketpair wakeups; unique /tmp basetemp avoids concurrent pytest cleanup collisions.
+No scope deviations or dependencies; no secrets reads, network, production writes, service changes or soak started.
+Changes uncommitted; next: review shell, integrate full artifacts/pages, then operational web soak.
+
+Deviation (orchestration, 2026-12-07): to save wall-clock time, steps 2e and 3b were built by
+Codex in parallel throwaway worktrees (`crypto-dashboard-v2-dev-e`, `-dev-w`, branches
+`v2-dev-e`, `v2-dev-w`) while 2d ran, then cherry-picked onto `v2-dev` in plan order (2d, 2e,
+3b) with conflicts resolved by the reviewer (2e's migration renumbered 0006 → 0009, CLI stub
+lists merged). The side worktrees and branches are removed after the pick; `v2` stays the
+single plan branch. A Codex sandbox run of the web tests hung (TestClient inside the
+sandbox); the same tests pass outside it in 4 s; the stuck processes were stopped.
