@@ -3,12 +3,13 @@
 from cdash.ops.budget import Budget
 from cdash.pipeline.jobs import execute
 from cdash.sources.deribit import Deribit
+from cdash.sources.hud_closes import fetch_closes
 from cdash.sources.hyperliquid import Hyperliquid, timestamp
 from cdash.sources.result import Result
 from cdash.universe import fetch_universe, instrument
 
 
-def daily(paths, now, *, deribit=None, hl=None, exchanges=None):
+def daily(paths, now, *, deribit=None, hl=None, exchanges=None, hud=None):
     now = timestamp(now)
 
     def fetch():
@@ -40,7 +41,8 @@ def daily(paths, now, *, deribit=None, hl=None, exchanges=None):
         result = Result()
         fetched = result.attempt('universe', lambda: fetch_universe(paths, now, exchanges))
         batches.append(('universe', fetched if fetched is not None else result))
-        # Step 2e hook: HUD daily cash closes. Phase 4b hook: Tradytics flow.
+        batches.append(('hud:closes', (hud or fetch_closes)(now)))
+        # Phase 4b hook: Tradytics flow.
         return batches
 
     return execute(paths, 'daily', now, fetch)

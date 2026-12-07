@@ -13,6 +13,7 @@ from cdash.sources.result import Result
 from cdash.store import market
 
 KEYS = {
+    'cash_reference': ['underlying', 'date'],
     'instruments': ['instrument_id'], 'universe_membership': ['as_of', 'instrument_id'],
     'funding': ['instrument_id', 'ts'], 'market_snapshots': ['instrument_id', 'ts'],
     'candles': ['instrument_id', 'interval', 'ts'],

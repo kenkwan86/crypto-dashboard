@@ -265,3 +265,32 @@ outputs, collection health and analytics caches are excluded. Each write batch
 releases the database lock; reconciliation holds no writer lock. Failures produce
 quality events and a failed run, with a nonzero command exit; committed batches
 remain available and safe to retry. This step does not publish serving artifacts.
+
+### v2 HUD closes and Hyperliquid history (step 2e)
+
+`cdash daily` reads the HUD SQLite pointer with `mode=ro`, joins `current_generation`
+to `generation_catalog`, and reads the selected generation's `instrument_closes.parquet`.
+With no pointer, the named `legacy-flat` adapter reads that exact artifact under `serving/`;
+it does not reinterpret `price_history.parquet` or choose a generation by modification time.
+An unreadable store or missing artifact records a quality event. The inspected HUD has
+generation close artifacts; its control database was inaccessible to the executor.
+`config/cash_reference.yaml` selects one preferred HUD symbol per configured underlying.
+Raw SPX levels are preferred over ETF proxies; equity aliases include the HUD's `EQ:` prefix.
+Source labels include layout, symbol and upstream source; `hud_generation_id` retains the
+pointer identity. Only prior-date closes are imported. Missing overlays are listed in a
+coverage quality event; no prices are guessed or filled.
+
+After `cdash tick` has discovered main-venue instruments, run:
+
+- `.venv/bin/cdash backfill hl-funding --days 30 --coins BTC --coins xyz:NVDA`
+- `.venv/bin/cdash backfill hl-candles --interval 1d`
+- `.venv/bin/cdash backfill hl-candles --interval 1h --coins xyz:SP500`
+
+Omit `--coins` for stored HL instruments plus configured HIP-3 instruments. Funding without
+`--days` requests all reachable history; retries start at the newest stored settled timestamp,
+including that boundary for deduplication. Daily candles page backward in 5,000-open windows;
+hourly candles request the newest 5,000 completed hours. Empty older windows end candle
+history. Discovery timestamps are not treated as exchange listing dates. Requests use the
+shared budget and 429 handling. Writes commit per coin, including successful pages before a
+later failure; errors are recorded and other coins continue. All native history uses writer
+`cdash`. These commands use the configured v2 root; offline tests use temporary roots only.

@@ -1,6 +1,7 @@
 """Command surface for the phased v2 rebuild. Stubs have no runtime side effects."""
 
 import json
+from typing import Annotated
 
 import typer
 
@@ -22,11 +23,43 @@ def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
 
 for _name, _phase in {
     "weekly": 5, "setups": 5,
-    "brief": 5, "serve": 3, "backfill": 2,
+    "brief": 5, "serve": 3,
 }.items():
     _register_stub(app, _name, _phase)
 for _name in ("stream", "score"):
     _register_stub(wallets_app, _name, 4)
+
+
+backfill_app = typer.Typer(help="Hyperliquid history through the shared request budget.")
+app.add_typer(backfill_app, name="backfill")
+
+
+@backfill_app.command("hl-funding")
+def hl_funding_cmd(
+    days: int | None = typer.Option(None, '--days', min=1),
+    coins: Annotated[list[str] | None, typer.Option('--coins', help="Repeat for each HL coin.")] = None,
+) -> None:
+    from datetime import UTC, datetime
+
+    from cdash.pipeline.backfill import backfill
+
+    raise typer.Exit(backfill(data_paths(), datetime.now(UTC), kind='funding',
+                              days=days, coins=coins, emit=typer.echo))
+
+
+@backfill_app.command("hl-candles")
+def hl_candles_cmd(
+    interval: str = typer.Option('1h', '--interval'),
+    coins: Annotated[list[str] | None, typer.Option('--coins', help="Repeat for each HL coin.")] = None,
+) -> None:
+    from datetime import UTC, datetime
+
+    from cdash.pipeline.backfill import backfill
+
+    if interval not in {'1h', '1d'}:
+        raise typer.BadParameter('Interval must be 1h or 1d')
+    raise typer.Exit(backfill(data_paths(), datetime.now(UTC), kind='candles',
+                              interval=interval, coins=coins, emit=typer.echo))
 
 
 import_app = typer.Typer(help="Read-only imports from older stores.")

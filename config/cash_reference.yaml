@@ -1,0 +1,327 @@
+# Preferred HUD symbols per underlying; raw index levels, never scaled ETF proxies.
+AAOI:
+- AAOI
+- EQ:AAOI
+AAPL:
+- AAPL
+- EQ:AAPL
+ACN:
+- ACN
+- EQ:ACN
+AMAT:
+- AMAT
+- EQ:AMAT
+AMD:
+- AMD
+- EQ:AMD
+AMZN:
+- AMZN
+- EQ:AMZN
+APP:
+- APP
+- EQ:APP
+ARM:
+- ARM
+- EQ:ARM
+ASML:
+- ASML
+- EQ:ASML
+AVGO:
+- AVGO
+- EQ:AVGO
+BABA:
+- BABA
+- EQ:BABA
+BB:
+- BB
+- EQ:BB
+BE:
+- BE
+- EQ:BE
+BMNR:
+- BMNR
+- EQ:BMNR
+BX:
+- BX
+- EQ:BX
+CAR:
+- CAR
+- EQ:CAR
+CIEN:
+- CIEN
+- EQ:CIEN
+CIFR:
+- CIFR
+- EQ:CIFR
+COHR:
+- COHR
+- EQ:COHR
+COIN:
+- COIN
+- EQ:COIN
+COST:
+- COST
+- EQ:COST
+CRCL:
+- CRCL
+- EQ:CRCL
+CRDO:
+- CRDO
+- EQ:CRDO
+CRWD:
+- CRWD
+- EQ:CRWD
+CRWV:
+- CRWV
+- EQ:CRWV
+CVX:
+- CVX
+- EQ:CVX
+DELL:
+- DELL
+- EQ:DELL
+DKNG:
+- DKNG
+- EQ:DKNG
+DRV:
+- DRV
+- EQ:DRV
+DXY:
+- DXY
+EBAY:
+- EBAY
+- EQ:EBAY
+EWJ:
+- EWJ
+- EQ:EWJ
+EWT:
+- EWT
+- EQ:EWT
+EWY:
+- EWY
+- EQ:EWY
+EWZ:
+- EWZ
+- EQ:EWZ
+GDX:
+- GDX
+- EQ:GDX
+GEV:
+- GEV
+- EQ:GEV
+GLW:
+- GLW
+- EQ:GLW
+GME:
+- GME
+- EQ:GME
+GOLD:
+- GOLD
+GOOGL:
+- GOOGL
+- EQ:GOOGL
+GPRO:
+- GPRO
+- EQ:GPRO
+HIMS:
+- HIMS
+- EQ:HIMS
+HOOD:
+- HOOD
+- EQ:HOOD
+IBM:
+- IBM
+- EQ:IBM
+ICE:
+- ICE
+- EQ:ICE
+IGV:
+- IGV
+- EQ:IGV
+INTC:
+- INTC
+- EQ:INTC
+IONQ:
+- IONQ
+- EQ:IONQ
+IREN:
+- IREN
+- EQ:IREN
+KORU:
+- KORU
+- EQ:KORU
+KWEB:
+- KWEB
+- EQ:KWEB
+LITE:
+- LITE
+- EQ:LITE
+LLY:
+- LLY
+- EQ:LLY
+LRCX:
+- LRCX
+- EQ:LRCX
+MAGS:
+- MAGS
+- EQ:MAGS
+MELI:
+- MELI
+- EQ:MELI
+META:
+- META
+- EQ:META
+MRNA:
+- MRNA
+- EQ:MRNA
+MRVL:
+- MRVL
+- EQ:MRVL
+MSFT:
+- MSFT
+- EQ:MSFT
+MSTR:
+- MSTR
+- EQ:MSTR
+MU:
+- MU
+- EQ:MU
+MUU:
+- MUU
+- EQ:MUU
+NBIS:
+- NBIS
+- EQ:NBIS
+NDX:
+- NDX
+NET:
+- NET
+- EQ:NET
+NFLX:
+- NFLX
+- EQ:NFLX
+NOK:
+- NOK
+- EQ:NOK
+NOW:
+- NOW
+- EQ:NOW
+NU:
+- NU
+- EQ:NU
+NVDA:
+- NVDA
+- EQ:NVDA
+NVDL:
+- NVDL
+- EQ:NVDL
+ORCL:
+- ORCL
+- EQ:ORCL
+PANW:
+- PANW
+- EQ:PANW
+PLTR:
+- PLTR
+- EQ:PLTR
+QCOM:
+- QCOM
+- EQ:QCOM
+RBLX:
+- RBLX
+- EQ:RBLX
+RDDT:
+- RDDT
+- EQ:RDDT
+RIVN:
+- RIVN
+- EQ:RIVN
+RKLB:
+- RKLB
+- EQ:RKLB
+RTX:
+- RTX
+- EQ:RTX
+SMCI:
+- SMCI
+- EQ:SMCI
+SMH:
+- SMH
+- EQ:SMH
+SNAP:
+- SNAP
+- EQ:SNAP
+SNDK:
+- SNDK
+- EQ:SNDK
+SNOW:
+- SNOW
+- EQ:SNOW
+SOFI:
+- SOFI
+- EQ:SOFI
+SOXL:
+- SOXL
+- EQ:SOXL
+SOXS:
+- SOXS
+- EQ:SOXS
+SPX:
+- SPX
+- ^GSPC
+STRC:
+- STRC
+- EQ:STRC
+STX:
+- STX
+- EQ:STX
+TER:
+- TER
+- EQ:TER
+TLT:
+- TLT
+- EQ:TLT
+TQQQ:
+- TQQQ
+- EQ:TQQQ
+TSLA:
+- TSLA
+- EQ:TSLA
+TSM:
+- TSM
+- EQ:TSM
+TTWO:
+- TTWO
+- EQ:TTWO
+TWST:
+- TWST
+- EQ:TWST
+UMC:
+- UMC
+- EQ:UMC
+URNM:
+- URNM
+- EQ:URNM
+USAR:
+- USAR
+- EQ:USAR
+VST:
+- VST
+- EQ:VST
+WDC:
+- WDC
+- EQ:WDC
+WTI:
+- WTI
+WULF:
+- WULF
+- EQ:WULF
+XBI:
+- XBI
+- EQ:XBI
+XLE:
+- XLE
+- EQ:XLE
+ZM:
+- ZM
+- EQ:ZM
