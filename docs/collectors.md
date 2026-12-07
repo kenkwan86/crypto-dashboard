@@ -6,7 +6,7 @@ exchange set depends on network reachability; a reachable feed does not establis
 coverage for every coin.
 
 Entry points are `python -m collectors.hourly`, `python -m collectors.universe`
-and the modules in `collectors/backfill/`. Collector entry points explicitly call
+and the modules in `collectors/backfill/`. The hourly, universe and backfill entry points explicitly call
 `load_environment()` to support existing local configuration. Importing helpers,
 analytics, tests or the dashboard does not read the environment file.
 
@@ -77,3 +77,56 @@ nothing is committed. Each run writes `logs/sync-status.json` (`last_attempt_utc
 `last_success_utc`, `ok`, `error`); the dashboard reads it through
 `collectors.run_status.sync_warning`. Exit 0 ok, 1 collector failed, 75 lock busy.
 The earlier GitHub Actions cloud collector and Windows Task Scheduler job are retired.
+
+## Wallet activity stream
+
+Run `.venv/bin/python -m collectors.wallet_stream` from the repository root.
+This independent public-data service does not load environment files or need keys.
+The user unit is `ops/systemd/crypto-dashboard-wallet-stream.service`; the reviewer
+installs it. It does not change the hourly collector or its schedule.
+
+One websocket subscribes to all non-delisted HIP-3 markets, including markets with
+no recent volume, and the top 30 main-venue markets by open interest times mark
+price. The market list refreshes hourly, with subscription additions and removals
+on the existing connection. Failed refreshes keep the previous list, report an
+error and retry after 120 seconds. Socket failures reconnect with a 5–120 second
+exponential delay; ping/pong detects dead connections.
+
+Both buyer and seller are aggregated per UTC trade minute, lower-case address,
+instrument and side. Every 60 seconds and on SIGTERM/SIGINT, nonempty batches go to
+`data/wallets/activity/<UTC flush date>/<yyyymmddTHHMMSS>-<6 hex>.parquet`.
+The six columns are `ts` (UTC timestamp), `address`, `instrument`, `side` (strings),
+`notional_usd` (float64) and `trades` (int64). Each batch is written to `.parquet.tmp`,
+fsynced, renamed and followed by a directory fsync. Readers must ignore `.tmp`
+files and all files whose names start with `_`. Multiple batches may contain the
+same aggregation key and should be summed;
+future spool ingest must track batch IDs to avoid ingesting a batch twice.
+
+`logs/wallet-stream-status.json` is atomically updated after every flush, including
+empty flushes, and on source errors. It contains `last_flush_utc`, `last_batch_rows`,
+`connected`, `markets` (subscription count), `reconnects_total`,
+`skipped_trades_total` and `last_error`
+(the most recent error, retained after recovery). The unit appends output to
+`logs/wallet-stream.log`. A flush timestamp is a heartbeat, not proof of new trades.
+
+Malformed trades are skipped and counted, with at most one warning per minute.
+Their trade IDs are remembered so replays do not retry them. Failed batch writes
+retain buffered rows and retry at the next 60-second flush; a final shutdown flush
+can still raise. If the status file cannot be written, the error remains in memory
+and is logged.
+
+The 500,000-entry recent `(coin, tid)` cache survives reconnects and flushes.
+After successful batch writes, `data/wallets/activity/_state.json` records each
+coin's largest written trade time in milliseconds and the IDs at that exact time
+(`coin -> {"time": milliseconds, "tids": [...]}`). This file uses the status
+file's atomic replace and file/directory fsync pattern. On restart, older trades
+and recorded IDs at the mark are skipped without counting them as malformed;
+new IDs at the same millisecond remain eligible. Buffered trades do not advance
+these marks. Missing or unreadable state starts with no marks and logs one warning.
+State write failures are reported and retried on the next flush without writing
+the batch again. A crash between the batch and state writes can still replay that
+batch; late trades older than a persisted mark are skipped by this policy.
+Abrupt process death can lose the unflushed minute. Disconnected intervals are not filled
+with invented trades; this stream cannot guarantee recovery of every missed trade.
+Run one instance only. Live subscription capacity and the 24-hour soak remain
+operational checks; the tests use only synthetic data and mocked connections.

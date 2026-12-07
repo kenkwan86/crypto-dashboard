@@ -7,6 +7,7 @@ Streamlit dashboard, and Claude-generated market briefings. Free data sources on
 ## Commands
 
 - `python -m collectors.universe` - rebuild the top-50 perp universe (monthly)
+- `python -m collectors.wallet_stream` - continuous public wallet activity stream; no credentials needed
 - `python -m collectors.hourly` - hourly collect (add `--daily` to force the options snapshot)
 - `python -m collectors.backfill.binance_vision <klines|funding|metrics> [BASE ...]`
 - `python -m collectors.backfill.coinalyze` - OI + liquidation history (needs COINALYZE_API_KEY)
