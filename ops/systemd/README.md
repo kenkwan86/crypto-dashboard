@@ -6,6 +6,9 @@ These `cdash-*` units run from `/home/kk/code/crypto-dashboard-v2`, using its
 | Service and matching timer | Schedule | Work |
 |---|---|---|
 | `cdash-tick` | Every five minutes at 30 seconds past, with 5-second accuracy | Collect Hyperliquid market snapshots and publish a serving generation. Wallet and setup hooks arrive in later phases. |
+| `cdash-setups` | Hourly at :35 UTC | Log alerts from every setup's triggers and grade alerts past their horizon (`cdash setups run`). |
+| `cdash-brief` | Daily 08:00 Singapore time | Daily brief from the current serving generation, through `claude -p` with no tools. A failure is stored with its reason. |
+| `cdash-weekly` | Sunday 15:00 Singapore time | Grade alerts, rebuild the universe, then the weekly review. |
 | `cdash-backup` | Daily at 03:30 UTC | Verify DuckDB and SQLite backups and retain the newest seven copies. |
 | `cdash-compact` | Day 1 of each month at 04:30 UTC | Apply retention and rewrite DuckDB to reclaim space. |
 

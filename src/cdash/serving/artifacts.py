@@ -324,6 +324,8 @@ def build(conn, paths, now, run_id, stages, *, history=False):
         FROM liquidations WHERE interval='1h' AND ts >= ? AND ts < ?
         GROUP BY ts, source ORDER BY ts, source""", [end-pd.Timedelta(hours=24), end]).df()
     add('liquidations_hourly', hourly_liq, source='Coinalyze hourly liquidations')
+    from cdash.setups.state import build_state
+    artifacts['setups_state'] = Artifact('intraday', build_state(paths, now))
     artifacts['health'] = Artifact('intraday', _health(conn, paths, now, run_id, stages, latest))
     if history:
         _history(conn, now, add, notes)

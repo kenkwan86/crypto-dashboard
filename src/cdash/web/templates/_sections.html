@@ -2,7 +2,7 @@
 {% for section in sections %}
 <section class="panel market-section {{ "ranking-panel" if section.ranking else "" }}">
 <h2>{{ section.title }}</h2>
-{% if section.note %}<p class="note panel-note">{{ section.note }}</p>{% endif %}
+{% if section.note %}<p class="note panel-note"{% if section.pre %} style="white-space:pre-wrap"{% endif %}>{{ section.note }}</p>{% endif %}
 {% for note in section.component_notes|default([]) %}<p class="note">{{ note }}</p>{% endfor %}
 {% if section.chart %}<div class="pchart" data-fig='{{ section.chart|tojson }}' aria-label="{{ section.title }} chart"></div>{% endif %}
 {% if section.tiles %}<div class="leverage-tiles">{% for tile in section.tiles %}

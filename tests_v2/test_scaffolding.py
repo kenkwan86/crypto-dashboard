@@ -127,19 +127,6 @@ def test_socket_guard(family):
 
 
 
-STUBS = {
-    "weekly": 5, "brief": 5,
-}
-
-
-@pytest.mark.parametrize("command,phase", STUBS.items())
-def test_cli_stubs(command, phase):
-    result = CliRunner().invoke(app, command.split())
-    assert result.exit_code == 2
-    assert f"not implemented yet (phase {phase})" in result.output
-    assert not data_paths().root.exists()
-
-
 def test_cli_help_and_paths():
     runner = CliRunner()
     assert runner.invoke(app, ["--help"]).exit_code == 0

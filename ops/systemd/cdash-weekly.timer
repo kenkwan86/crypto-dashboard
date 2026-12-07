@@ -1,0 +1,9 @@
+[Unit]
+Description=Write the Crypto Dashboard weekly review on Sunday 15:00 Singapore time
+
+[Timer]
+OnCalendar=Sun *-*-* 15:00:00 Asia/Singapore
+Persistent=true
+
+[Install]
+WantedBy=timers.target

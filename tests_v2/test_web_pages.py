@@ -17,7 +17,7 @@ from tests_v2.test_serving import NOW, write
 from tests_v2.test_web import client_for
 
 ROUTES = {
-    '/': ['Daily brief arrives in phase 5', 'Live setups', 'Leverage map', 'Followed wallets',
+    '/': ['No daily brief has been generated yet', 'Live setups', 'Leverage map', 'Followed wallets',
           'Cascade monitor', 'Biggest OI and funding movers', 'Regime context'],
     '/crypto': ['Crypto majors', 'Crypto universe', 'Funding / hour', 'Funding z90',
                 'Binance minus HL', 'Crowding — context', 'Rolling 24h liquidations'],
@@ -31,7 +31,7 @@ ROUTES = {
 }
 
 
-def populated():
+def populated(extra=None):
     common = {'source': 'synthetic source', 'as_of': NOW, 'ts': NOW}
     latest = pd.DataFrame([
         dict(common, instrument_id='hl:BTC', base='BTC', asset_class='crypto', bucket='crypto majors',
@@ -61,7 +61,8 @@ def populated():
         'flush_events': pd.DataFrame([dict(common, symbol='BTC', usd=123., ratio=.0001, z=3., side='long')]),
         'liquidations_daily': pd.DataFrame([dict(common, symbol='BTC', day=NOW, long_usd=123., short_usd=456.)]),
     }
-    return write(data_paths(), **{key: Artifact('intraday' if key in {'latest_snapshots', 'offhours_board'} else 'history', value) for key, value in artifacts.items()})
+    artifacts.update(extra or {})
+    return write(data_paths(), **{key: Artifact('intraday' if key in {'latest_snapshots', 'offhours_board'} or isinstance(value, dict) else 'history', value) for key, value in artifacts.items()})
 
 
 @pytest.mark.parametrize('has_data', [False, True])

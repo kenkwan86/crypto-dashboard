@@ -1,4 +1,4 @@
-"""Command surface for the phased v2 rebuild. Stubs have no runtime side effects."""
+"""Command surface for the v2 rebuild."""
 
 import json
 from typing import Annotated
@@ -13,19 +13,30 @@ wallets_app = typer.Typer(help="Wallet activity and scoring.")
 app.add_typer(wallets_app, name="wallets")
 
 
-def _register_stub(target: typer.Typer, name: str, phase: int) -> None:
-    def command() -> None:
-        typer.echo(f"not implemented yet (phase {phase})", err=True)
-        raise typer.Exit(2)
+@app.command("brief")
+def brief_cmd() -> None:
+    """Daily brief from the current serving generation (claude -p, no tools)."""
+    from datetime import UTC, datetime
 
-    target.command(name, help=f"Planned for phase {phase}.")(command)
+    from cdash.briefs import daily
+    from cdash.logging import setup_logging
+
+    paths = data_paths()
+    setup_logging("brief", paths=paths)
+    raise typer.Exit(daily(paths, datetime.now(UTC)))
 
 
-for _name, _phase in {
-    "weekly": 5,
-    "brief": 5,
-}.items():
-    _register_stub(app, _name, _phase)
+@app.command("weekly")
+def weekly_cmd() -> None:
+    """Grade alerts, rebuild the universe, then write the weekly review."""
+    from datetime import UTC, datetime
+
+    from cdash.briefs import weekly
+    from cdash.logging import setup_logging
+
+    paths = data_paths()
+    setup_logging("weekly", paths=paths)
+    raise typer.Exit(weekly(paths, datetime.now(UTC), emit=typer.echo))
 
 
 backfill_app = typer.Typer(help="Hyperliquid history through the shared request budget.")
@@ -267,6 +278,19 @@ def setups_backtest_cmd(
     if setup is not None and setup not in {*[f'S{i}' for i in range(1, 9)], 'archive_crowding', 'archive_regime'}:
         raise typer.BadParameter('Choose S1-S8, archive_crowding or archive_regime')
     backtest(data_paths(), datetime.now(UTC), setup, emit=typer.echo)
+
+
+@setups_app.command("run")
+def setups_run_cmd() -> None:
+    """Log new alerts from every setup's triggers and grade alerts past their horizon."""
+    from datetime import UTC, datetime
+
+    from cdash.logging import setup_logging
+    from cdash.setups.live import run
+
+    paths = data_paths()
+    setup_logging("setups", paths=paths)
+    raise typer.Exit(run(paths, datetime.now(UTC), emit=typer.echo))
 
 
 if __name__ == "__main__":

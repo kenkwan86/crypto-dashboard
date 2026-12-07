@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 import pandas as pd
 
+from . import setups
 from .formatting import cell, number, percent
 from .plots import time_series
 
@@ -124,20 +125,46 @@ def compact_liquidations(data):
         short_usd=('short_usd', lambda x: x.sum(min_count=1)), as_of=('as_of', 'min')).tail(200)
 
 
+NO_BRIEF = 'No daily brief has been generated yet.'
+
+
+def brief_rows(paths):
+    """Daily brief attempts, newest first. Older app.db files may lack the status columns."""
+    with sqlite3.connect(paths.app_db.as_uri() + '?mode=ro', uri=True) as conn:
+        try:
+            return conn.execute("SELECT as_of, body, status, reason, created_at FROM briefs WHERE kind='daily'").fetchall()
+        except sqlite3.OperationalError:
+            return [(a, b, None, None, a) for a, b in conn.execute("SELECT as_of, body FROM briefs WHERE kind='daily'")]
+
+
 def daily_brief(paths, now):
+    """Latest daily brief with its as-of, or the failure. Never writes; bound by the snapshot cutoff."""
     if not paths.app_db.exists():
-        return placeholder('Daily brief', 'Daily brief arrives in phase 5')
+        return placeholder('Daily brief', NO_BRIEF)
     try:
-        with sqlite3.connect(paths.app_db.as_uri() + '?mode=ro', uri=True) as conn:
-            rows = conn.execute("SELECT as_of, body FROM briefs WHERE kind='daily'").fetchall()
-        rows = [(pd.Timestamp(ts), body) for ts, body in rows if ts]
-        rows = [(ts, body) for ts, body in rows if ts.tzinfo and now is not None and ts <= now]
-        if rows:
-            ts, body = max(rows, key=lambda row: row[0])
-            return placeholder('Daily brief', f'{body}\nSource: app.db daily brief · As of {ts}')
+        rows = []
+        for as_of, body, status, reason, created in brief_rows(paths):
+            if not as_of:
+                continue
+            ts = pd.Timestamp(as_of)
+            if ts.tzinfo and now is not None and ts <= now:
+                rows.append((pd.Timestamp(created or as_of), ts, body, status or 'ok', reason))
     except (sqlite3.Error, ValueError):
         return placeholder('Daily brief', 'Daily brief unavailable: app.db could not be read.')
-    return placeholder('Daily brief', 'Daily brief arrives in phase 5')
+    if not rows:
+        return placeholder('Daily brief', NO_BRIEF)
+    rows.sort(key=lambda row: row[0])
+    created, ts, body, status, reason = rows[-1]
+    lines = []
+    if status == 'failed':
+        lines.append(f'The latest daily brief failed ({created:%Y-%m-%d %H:%M UTC}): {reason or "no reason recorded"}.')
+        good = [row for row in rows if row[3] != 'failed']
+        if not good:
+            return {**placeholder('Daily brief', lines[0]), 'pre': True}
+        created, ts, body, status, reason = good[-1]
+        lines.append('Last successful brief follows.')
+    lines.append(f'{body}\nSource: app.db daily brief · As of {ts}')
+    return {**placeholder('Daily brief', '\n'.join(lines)), 'pre': True}
 
 
 MARKET_COLUMNS = [('instrument_id', 'Market'), ('mark_px', 'Price (USD)'),
@@ -171,7 +198,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
     add = sections.append
     if route == '/':
         add(daily_brief(paths, now))
-        add(placeholder('Live setups', 'Live setups arrive in phase 5'))
+        add(setups.live_panel(snapshot))
         leverage = panel(snapshot, 'leverage_map', 'Leverage map')
         leverage['tiles'] = frame(snapshot, 'leverage_map').to_dict('records')
         leverage['columns'] = []
@@ -299,7 +326,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         add(panel(snapshot, 'liquidations_daily', 'Liquidations (aggregate across exchanges)', data=daily, note=LIQUIDATIONS_NOTE, limit=200))
         sections.extend(context_panels()[:1])
         sections.extend(positioning(snapshot, instrument if route == '/m/' else None))
-        add(placeholder('Setup history', 'Setup history arrives in phase 5'))
+        add(setups.market_history(snapshot, instrument))
     elif route == '/leverage':
         add(panel(snapshot, 'leverage_map', 'OI by asset class', [
             ('bucket', 'Asset class'), ('hl_oi_usd', 'Hyperliquid OI'),
@@ -347,6 +374,8 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             if {'ts', 'currency'} <= set(data):
                 data = data.loc[data.ts.eq(data.groupby('currency').ts.transform('max'))]
             add(panel(snapshot, 'options_metrics', label, data=data, note='Options context, not a signal. IV and realized volatility are percentages; spread percentile uses prior trailing-year observations.'))
+    elif route == '/setups':
+        sections.extend(setups.setups_sections(snapshot))
     elif route == '/lab':
         add(panel(snapshot, 'lab_regime_buckets', 'Forward returns by regime bucket', note=LIMITATIONS))
     return sections, 200

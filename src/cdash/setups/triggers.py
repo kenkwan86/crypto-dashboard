@@ -363,7 +363,11 @@ def triggers_S8(conn, start, end, now):
         premium = frame.mark_px / frame.oracle_px.where(frame.oracle_px.gt(0)) - 1
         mask = frame.at_oi_cap.eq(True) & premium.mul(10000).ge(registration('S8').trigger.thresholds['premium_bp'].value)
         if instrument.dex not in (None, '', 'main'):
-            mask &= pd.Series([instrument.session_calendar == 'NYSE' and cash_open(t) for t in mask.index], index=mask.index)
+            # Same rule as before, but the calendar is only consulted for rows that triggered.
+            flags = mask.to_numpy().copy()
+            for i in np.flatnonzero(flags):
+                flags[i] = instrument.session_calendar == 'NYSE' and cash_open(mask.index[i])
+            mask &= pd.Series(flags, index=mask.index)
         emit(rows, data, iid, mask, 1, max(utc(start), utc('2026-12-07')), end,
              {'spec': 'primary', 'mode': 'forward', 'version': '5min'},
              eligible=premium.notna() & frame.at_oi_cap.notna())

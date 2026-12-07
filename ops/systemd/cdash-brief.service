@@ -1,0 +1,13 @@
+[Unit]
+Description=Crypto Dashboard v2 daily brief
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/kk/code/crypto-dashboard-v2
+Environment=CDASH_DATA=/home/kk/data/crypto-dashboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/kk/code/crypto-dashboard-v2/.venv/bin/cdash brief
+SuccessExitStatus=0 3 75
+TimeoutStartSec=30min
+Nice=5
+UMask=0022

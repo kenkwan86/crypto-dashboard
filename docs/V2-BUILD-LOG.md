@@ -429,3 +429,9 @@ S2 crypto 10 (incubating), S3 45 events FAILED its pass rule, S6 7 (incubating; 
 the funding backfill runs; S7/S8: forward only). Archive re-runs under the 2026-10-15 funding
 definition: crowding labels and regime buckets still do not separate forward returns beyond
 the archived spread (descriptive). Fixed in review: S3 listing age used no lower bound (0 events).
+
+### 2026-12-08 — steps 5c and 5d: live setups, briefs, weekly review
+`cdash setups run` logs alerts (id = setup, market, trigger time; one alert per market per horizon) and grades them at the horizon with the backtest's own endpoint windows, net of `Costs.for_backtest`; records are grouped by `setups_hash` and clustered into independent events. Migration 0003 extends alerts, alert_grades and briefs.
+Tick step 4 runs S2 (HIP-3), S7 and S8 after the write on a read connection, boxed to 2 s; failures are quality events. `setups_state` artifact feeds `/setups`, Home "Live setups" (passed only) and each market's alert history.
+`cdash brief` / `cdash weekly`: facts bundle (as_of, source, age, gaps) from the serving generation and app.db, `claude -p --tools ""`, 600 s; success or a failed row with the reason in app.db, markdown under `briefs/`. Weekly grades, rebuilds the universe, then builds the facts (so universe changes include that rebuild). New units: cdash-setups (:35), cdash-brief, cdash-weekly.
+Tests: test_setups_live.py and test_brief.py added; frozen YAML/CHANGELOG untouched; nothing installed or started; scratch removed.

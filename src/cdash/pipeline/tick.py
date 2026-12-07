@@ -126,7 +126,6 @@ def _tick(paths, now, client, config):
         budget.peak_per_minute(now)
     status = 'failed' if not fetched else 'degraded' if events else 'ok'
     code = {'failed': 1, 'degraded': 3, 'ok': 0}[status]
-    # Phase 5 adds fast setup evaluation.
     try:
         with market.write_session(paths, 'tick', wait_s=max(0, min(60, deadline-time.monotonic()-10))) as conn:
             market.run_migrations(conn)
@@ -169,5 +168,28 @@ def _tick(paths, now, client, config):
         events.append(dict(run_id=run_id, source='write', ts=now, severity='error',
                            stage='write', message=f'Job failed ({type(error).__name__})'))
         status, code = 'failed', 1
+    if code in (0, 3):
+        stages['setups_fast'] = _fast_setup_checks(paths, run_id, events)
     _status(paths, run_id, now, events, stages, status)
     return code
+
+
+def _fast_setup_checks(paths, run_id, events):
+    """Step 4: cheap S2/S7/S8 checks after the write. Never raises; problems become quality events."""
+    from cdash.setups.live import fast_checks
+    started = time.monotonic()
+    try:
+        found = fast_checks(paths, datetime.now(UTC), run_id)
+    except Exception as error:
+        found = [dict(run_id=run_id, source='setups', ts=datetime.now(UTC), severity='warning',
+                      stage='setups', message=f'Fast checks failed ({type(error).__name__})')]
+    events.extend(found)
+    failures = [e for e in found if e.get('severity') != 'info']
+    if failures:
+        try:
+            with market.write_session(paths, 'tick', wait_s=2) as conn:
+                market.upsert(conn, 'quality_events', pd.DataFrame(failures), ['run_id', 'source', 'ts'])
+        except Exception:
+            pass  # the status file still carries the events
+    return {'status': 'degraded' if failures else 'timeboxed' if found else 'ok',
+            'seconds': round(time.monotonic() - started, 2)}

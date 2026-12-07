@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Crypto Dashboard setups hourly at :35
+
+[Timer]
+OnCalendar=*-*-* *:35:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -71,7 +71,7 @@ def test_pages(populated):
             assert '&lt;script&gt;failed&lt;/script&gt;' in health
             assert 'Run timings: <span title="not available:' in health
         assert 'ranking is noise' in client.get('/wallets').text
-        assert 'Arrives in phase 5' in client.get('/setups').text
+        assert 'Setup status' in client.get('/setups').text
     assert not data_paths().db_path.exists()
     assert not data_paths().app_db.exists()
 

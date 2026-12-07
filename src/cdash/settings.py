@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     host: str = "100.91.17.94"
     port: int = Field(default=8502, ge=1, le=65535)
     hl_budget_per_minute: int = Field(default=800, ge=1, le=800)
+    brief_model: str = "sonnet"
 
     @field_validator("data")
     @classmethod

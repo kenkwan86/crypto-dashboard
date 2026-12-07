@@ -144,13 +144,13 @@ def test_app_db_and_transaction_rollback():
         assert app_db.run_migrations(conn) == []
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert tables == {"schema_migrations", "alerts", "alert_grades", "briefs", "notes",
-                          "wallet_labels", "pinned_wallets", "setup_results"}
+                          "wallet_labels", "pinned_wallets", "setup_results", "setup_live_state"}
     with pytest.raises(ValueError), app_db.connect(paths, write=True) as conn:
         conn.execute("INSERT INTO wallet_labels VALUES ('wallet', 'label', NULL)")
         raise ValueError("synthetic failure")
     with app_db.connect(paths) as conn:
         assert conn.execute("SELECT count(*) FROM wallet_labels").fetchone()[0] == 0
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 2
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 3
 
 
 def test_validate():
