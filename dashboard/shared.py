@@ -27,13 +27,23 @@ def clip_index(frame: pd.DataFrame, cutoff: pd.Timestamp | None) -> pd.DataFrame
 SYNC_STATUS_PATH = Path(__file__).resolve().parent.parent / "logs" / "sync-status.json"
 
 
-def render_sync_status() -> None:
-    """Show an error when the hourly git sync is failing or overdue."""
-    from collectors.run_status import sync_warning
+HL_STATUS_PATH = SYNC_STATUS_PATH.with_name("hl-status.json")
 
-    message = sync_warning(SYNC_STATUS_PATH, datetime.now(timezone.utc))
+
+def render_sync_status() -> None:
+    """Show hourly sync and Hyperliquid collection problems."""
+    from collectors.run_status import hl_warning, sync_warning
+
+    now = datetime.now(timezone.utc)
+    message = sync_warning(SYNC_STATUS_PATH, now)
     if message:
         st.error(message)
+    message = hl_warning(HL_STATUS_PATH, now)
+    if message:
+        if message.startswith("Hyperliquid collection is partial:"):
+            st.warning(message)
+        else:
+            st.error(message)
 
 
 def render_freshness() -> None:

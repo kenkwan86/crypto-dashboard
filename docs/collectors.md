@@ -78,6 +78,13 @@ nothing is committed. Each run writes `logs/sync-status.json` (`last_attempt_utc
 `collectors.run_status.sync_warning`. Exit 0 ok, 1 collector failed, 75 lock busy.
 The earlier GitHub Actions cloud collector and Windows Task Scheduler job are retired.
 
+## Hyperliquid markets (`hl_markets`)
+
+`python -m collectors.hl_markets` runs after the main hourly collector and atomically writes
+`logs/hl-status.json` with attempt/success times, snapshot counts and failed venues, and
+leaderboard outcome; failed runs retain the last successful snapshot time. A leaderboard
+failure alone is partial success, while no snapshot venue answering still exits with failure.
+
 ## Wallet activity stream
 
 Run `.venv/bin/python -m collectors.wallet_stream` from the repository root.

@@ -32,3 +32,19 @@ high-water-mark fix wrote `_state.json`. Review found and fixed (by Codex): endl
 on a malformed trade, service exit on a failed write, re-counting replays after restart.
 Known: the batch at 08:38 UTC may count up to about 10 replayed trades per market twice
 (the first manual run predates the state file). Unit installed and started 08:39 UTC.
+
+### 2026-12-07 — phase 0b (2): Hyperliquid collection status (v1, `main`)
+
+Added atomic `logs/hl-status.json` publication to `collectors.hl_markets`, including
+snapshot row/venue counts, failed venue names, leaderboard outcome and safe error
+reasons. Snapshot failures preserve the previous success time and existing exit
+behaviour; leaderboard-only failures remain partial successes. Collection dates
+and status times use an injected `now`. Every shared v1 freshness display now shows
+failed/overdue HL collection as an error and partial collection as a warning.
+
+Checks: all 88 offline unittest tests pass, including 11 new tests using MockTransport,
+temporary storage and Streamlit AppTest. Covers success, partial/total failure,
+discovery/write failure, leaderboard failure and daily skip, last-success retention,
+unreadable status, and the exact three-hour boundary. No live collection or service
+changes performed; manual run verification remains pending with the reviewer. No new
+soak checkpoint started. Next plan step: phase 0b (3), monthly universe rebuild timer.

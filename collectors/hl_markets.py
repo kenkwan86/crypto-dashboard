@@ -14,7 +14,9 @@ Run: python -m collectors.hl_markets [--leaderboard]
 
 from __future__ import annotations
 
+import json
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 import httpx
@@ -26,6 +28,7 @@ INFO_URL = "https://api.hyperliquid.xyz/info"
 LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 SNAPSHOT_DIR = DATA_DIR / "hl_snapshots"
 LEADERBOARD_DIR = DATA_DIR / "hl_leaderboard"
+HL_STATUS_PATH = Path(__file__).resolve().parents[1] / "logs" / "hl-status.json"
 
 
 def _float(value):
@@ -71,16 +74,16 @@ def snapshot_rows(client: httpx.Client, dex: str, ts: pd.Timestamp) -> list[dict
     return rows
 
 
-def collect_snapshots(client: httpx.Client) -> int:
-    ts = pd.Timestamp.now(tz="UTC").floor("h")
+def collect_snapshots(client: httpx.Client, now: datetime, summary: dict) -> int:
+    ts = pd.Timestamp(now).tz_convert("UTC").floor("h")
     rows, failed = [], []
     for dex in venues(client):
         try:
             rows.extend(snapshot_rows(client, dex, ts))
         except Exception as error:  # one venue failing must not lose the others
-            failed.append(f"{dex or 'main'}: {str(error)[:80]}")
-    for item in failed:
-        print(f"  hl venue failed: {item}")
+            failed.append(dex or "main")
+            print(f"  hl venue failed: {dex or 'main'} ({type(error).__name__})")
+    summary["venues_failed"] = failed
     if not rows:
         raise SystemExit("hl snapshots: no venue answered")
     frame = pd.DataFrame(rows)
@@ -90,21 +93,22 @@ def collect_snapshots(client: httpx.Client) -> int:
         frame = pd.concat([existing, frame], ignore_index=True)
         frame = frame.drop_duplicates(["venue", "instrument", "ts"], keep="last")
     _write_atomic(frame.sort_values(["ts", "venue", "instrument"]), path)
-    current = frame[frame["ts"] == ts]
+    current = pd.DataFrame(rows)
+    summary.update(rows=len(current), venues=int(current["venue"].nunique()))
     print(f"  hl snapshots: {len(current)} markets on {current['venue'].nunique()} venues, "
           f"OI ${current['oi_usd'].sum() / 1e9:.2f}B")
     return len(current)
 
 
-def collect_leaderboard(client: httpx.Client, force: bool = False) -> int:
-    day = datetime.now(timezone.utc).date()
+def collect_leaderboard(client: httpx.Client, now: datetime, force: bool = False) -> int:
+    day = now.astimezone(timezone.utc).date()
     path = LEADERBOARD_DIR / f"{day:%Y-%m-%d}.parquet"
     if path.exists() and not force:
         return 0
     response = client.get(LEADERBOARD_URL, timeout=120)
     response.raise_for_status()
     rows = []
-    observed = pd.Timestamp.now(tz="UTC")
+    observed = pd.Timestamp(now).tz_convert("UTC")
     for item in response.json()["leaderboardRows"]:
         row = {"observed_at": observed, "address": item["ethAddress"].lower(),
                "account_value": _float(item.get("accountValue")),
@@ -118,13 +122,49 @@ def collect_leaderboard(client: httpx.Client, force: bool = False) -> int:
     return len(rows)
 
 
+def run(client: httpx.Client, now: datetime, status_path=HL_STATUS_PATH,
+        force: bool = False) -> None:
+    """Record every outcome, including failures that still exit the collector."""
+    path = Path(status_path)
+    last_success = None
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        last_success = previous.get("last_success_utc")
+    except (OSError, ValueError, AttributeError):
+        pass
+    stamp = now.astimezone(timezone.utc).isoformat()
+    status = {"last_attempt_utc": stamp, "last_success_utc": last_success,
+              "ok": False, "snapshots": {"rows": 0, "venues": 0, "venues_failed": []},
+              "leaderboard": {"status": "failed", "rows": 0}, "error": None}
+    try:
+        collect_snapshots(client, now, status["snapshots"])
+        status.update(ok=True, last_success_utc=stamp)
+        if status["snapshots"]["venues_failed"]:
+            status["error"] = "Some snapshot venues failed"
+        try:
+            already_today = (LEADERBOARD_DIR / f"{now.astimezone(timezone.utc):%Y-%m-%d}.parquet").exists() and not force
+            rows = collect_leaderboard(client, now, force=force)
+            status["leaderboard"] = {
+                "status": "already_today" if already_today else "written", "rows": rows}
+        except Exception as error:
+            reason = f"Leaderboard failed ({type(error).__name__})"
+            status["error"] = reason
+            print(f"  hl {reason}")
+    except (Exception, SystemExit) as error:
+        status["error"] = ("No snapshot venue answered" if isinstance(error, SystemExit)
+                           else f"Snapshots failed ({type(error).__name__})")
+        print(f"  hl {status['error']}")
+        raise
+    finally:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(status, indent=2), encoding="utf-8")
+        temporary.replace(path)
+
+
 def main() -> None:
     with httpx.Client(timeout=30, headers={"content-type": "application/json"}) as client:
-        collect_snapshots(client)
-        try:
-            collect_leaderboard(client, force="--leaderboard" in sys.argv)
-        except Exception as error:
-            print(f"  hl leaderboard failed: {str(error)[:160]}")
+        run(client, datetime.now(timezone.utc), force="--leaderboard" in sys.argv)
 
 
 if __name__ == "__main__":

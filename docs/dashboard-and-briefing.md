@@ -30,6 +30,10 @@ Every page also shows the hourly collector health. `render_sync_status()` in
 unreadable. A missing file (cloud, fresh clone) is silent. `render_freshness()`
 calls it; Regime, Research and Coin Detail call it directly after the title.
 
+The same shared renderer reads `logs/hl-status.json`: failed or over-3-hour-old
+Hyperliquid collection shows an error, and failed venues or leaderboard collection
+show a partial warning. Missing status is silent; unreadable status shows an error.
+
 ## Briefing
 
 `python -m briefing.generate` uses the machine's Claude Code login (`claude -p`).

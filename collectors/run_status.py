@@ -61,3 +61,38 @@ def sync_warning(path, now: datetime) -> str | None:
         last = 'never' if success is None else f'{success:%Y-%m-%d %H:%M UTC}'
         return f'Data sync is overdue: last successful sync {last}.'
     return None
+
+
+def hl_warning(path, now: datetime) -> str | None:
+    """Report failed, overdue or partial Hyperliquid market collection."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    try:
+        status = json.loads(path.read_text(encoding='utf-8'))
+        ok = status['ok']
+        if not isinstance(ok, bool):
+            raise ValueError('ok is not a boolean')
+        raw_success = status.get('last_success_utc')
+        success = None if raw_success is None else _parse_utc(raw_success)
+        failed = status['snapshots']['venues_failed']
+        if not isinstance(failed, list) or any(not isinstance(name, str) for name in failed):
+            raise ValueError('invalid failed venues')
+        leaderboard = status['leaderboard']['status']
+        if leaderboard not in ('written', 'already_today', 'failed'):
+            raise ValueError('invalid leaderboard status')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 'Hyperliquid status file is unreadable, so collection cannot be confirmed.'
+    last = 'never succeeded' if success is None else f'{success:%Y-%m-%d %H:%M UTC}'
+    if not ok:
+        return f'Hyperliquid collection is failing: {status.get("error") or "unknown error"}. Last success: {last}.'
+    if success is None or now - success > SYNC_OVERDUE:
+        return f'Hyperliquid collection is overdue: last success {last}.'
+    notes = []
+    if failed:
+        notes.append(f'failed venues: {", ".join(failed)}')
+    if leaderboard == 'failed':
+        notes.append('leaderboard failed')
+    if notes:
+        return f'Hyperliquid collection is partial: {"; ".join(notes)}.'
+    return None
