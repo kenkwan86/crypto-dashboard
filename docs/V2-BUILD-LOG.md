@@ -136,3 +136,15 @@ the OI cap, 56 instruments unclassified (shown by `cdash validate`). Six HIP-3 v
 (abcd, cash, flx, hyna, km, vntl) show zero OI: their markets are delisted (matches v1
 phase 0 snapshots). Tick weight is about 460 per run (11 venues × 2 calls), about 92 a
 minute, not the plan's 48: OI caps are fetched per venue every tick. Within budget.
+
+### 2026-12-07 — phase 1d: immutable serving publication
+Built fsynced generations, atomic current symlink, history links/copy fallback and 48-generation retention.
+Added a DuckDB-free reader with corruption fallback and captured bytes that survive retention.
+Tick now publishes latest snapshots, 48-hour observations and run health inside its write session.
+Documented artifacts; 16 new test cases cover crashes, corruption, concurrency, history and tick windows.
+Checks: 88 offline tests pass; ruff and scoped diff whitespace checks clean.
+No plan deviations or dependencies; no live calls, production writes or soak started. Changes uncommitted.
+Reviewer 1d: two live ticks into a scratch root published two generations; `current`
+symlink swapped; 577-row `latest_snapshots`, `snapshots_48h`, `health`. Note for phase 3:
+the reader loads every artifact of a generation per open; cache by generation id in the
+web app once history artifacts grow.
