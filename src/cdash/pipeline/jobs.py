@@ -80,7 +80,7 @@ def execute(paths, job, now, fetch):
                     market.upsert(conn, 'runs', pd.DataFrame([dict(
                         run_id=run_id, job=job, started_at=now, finished_at=datetime.now(UTC),
                         status=status, stages=json.dumps(stages), rows=json.dumps(counts))]), ['run_id'])
-                    generation = publish(paths, conn, now, run_id, stages)
+                    generation = publish(paths, conn, now, run_id, stages, history=True)
                     stages['publish'] = dict(status='ok', generation_id=generation)
                     conn.execute('UPDATE runs SET stages=? WHERE run_id=?', [json.dumps(stages), run_id])
                     conn.execute('COMMIT')

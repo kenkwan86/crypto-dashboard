@@ -1,31 +1,119 @@
 # Serving artifacts
 
-Every request opens one immutable generation. `manifest.json` records its UTC `as_of`,
-write time `published_at`, generation ID, and each artifact's path, kind, rows, byte size,
-SHA256 and `written_or_linked` (`written`, `linked`, or cross-filesystem `copied`).
-JSON has `rows: null`; parquet counts actual rows. Artifact names omit file extensions.
-`Artifact('history', content)` replaces history; omitted history or explicit `None`
-carries forward the previous valid generation. Intraday content must always be supplied.
-The caller holds the database write lock throughout publication.
+`cdash.serving.artifacts.build(conn, paths, now, run_id, stages, history=...)`
+uses the existing write-session connection. Tick builds intraday artifacts; collect
+and daily also build history. No source calls or second database connection occur.
+`publish()` receives only DataFrames/dicts. The web process never imports DuckDB.
 
-| Name | Kind | Columns / fields | Planned phase-3 readers |
+Every parquet has `as_of` (UTC computation cutoff) and `source`. Observation times
+(`ts`, `observed_at`, `day`, `hour`, `cash_date`) describe the actual data, which may
+be older than `as_of`. Changes are fractions, funding is a fraction per native
+interval unless named otherwise; annualised funding is a fraction, not percent.
+Inherited analytic columns ending in `%` or `apr_%` are percentages. Display the
+observation time and source alongside numbers; `as_of` is not a freshness claim.
+History retains its original `as_of` when linked. Missing values remain null.
+Empty artifacts retain their schema and get a manifest `notes[name]` explanation;
+missing options components have their own notes. On a first tick, history contains
+empty `as_of, source` frames with a “not built by collect or daily yet” note.
+
+## Intraday inventory
+
+| Artifact | Kind | Columns / fields and construction | Pages |
 |---|---|---|---|
-| latest_snapshots | intraday parquet | All snapshot columns below, plus instrument metadata below; latest observed row per instrument at or before as_of | Home, markets, market detail |
-| snapshots_48h | intraday parquet | All snapshot columns below; all markets, inclusive [as_of − 48 hours, as_of], native 5-minute observations | Home, markets, market detail charts |
-| health | intraday JSON | run_id, as_of (UTC ISO), per_source_status (endpoint/venue → status and rows), quality_events (this run's stored event records), unclassified_instrument_count | Health, freshness indicators |
+| latest_snapshots | parquet | Latest snapshot at/before now per active instrument, plus instrument metadata; `funding_per_hour = funding_rate / funding_interval_h`, `funding_annualised = per_hour * 8760`, `funding_baseline` (HIP-3 only, within 1e-12 of 0.00000625/h), `mark_oracle_premium = mark_px/oracle_px - 1`, `bucket`, `oi_change_{1h,24h,7d}`, `oi_delta_{1h,24h,7d}`, `funding_change_{1h,24h,7d}` | Home, Crypto, Tradfi, Market, Leverage |
+| snapshots_48h | parquet | `ts, instrument_id, mark_px, oracle_px, oi_usd, funding_rate, premium, source, as_of`; last native observation in each five-minute bucket in inclusive [now−48h, now], OI **above $1M at that observation**, non-delisted instruments only | Home, Crypto, Tradfi, Market |
+| leverage_map | parquet | `bucket, oi_usd, markets, observed_at` (oldest contributing observation), `oi_change_24h, oi_change_7d, source, as_of`; sum native-venue latest OI, change only with a complete matched prior cohort | Home, Leverage |
+| movers | parquet | `instrument_id, metric` (oi/funding), `period` (1h/24h), `direction, change, observed_at, source, as_of`; top ten positive and negative changes per metric/window | Home, Leverage |
+| offhours_board | parquet | Latest equity/index NYSE rows plus `cash_session_open, calendar_source, last_session_close, cash_date, cash_close, cash_source, move_since_cash_close, note`; move is current perp mark / latest completed cash close − 1, not the return of the perp from its own earlier mark | Home, Tradfi |
+| health | JSON | `run_id, generation_id, as_of, source, per_source_status, quality_events, coverage, unclassified_instrument_count, run_times, data_root_bytes, disk`; source statuses include `last_good_at, failing_streak, status, rows, coverage, source, as_of` | Health, trust strip |
 
-Snapshot columns: instrument_id, ts (UTC observation time), mark_px, oracle_px, mid_px,
-prev_day_px (quote prices), open_interest (contracts), oi_usd (USD), funding_rate
-(fraction per funding_interval_h hours), funding_interval_h, premium (fraction),
-day_ntl_vlm (24-hour quote notional), max_leverage, at_oi_cap, source, run_id.
-Instrument metadata: venue, dex, base, size_multiplier, asset_class, underlying, quote,
-session_calendar, listed_at, delisted_at, first_seen_at, updated_at (timestamps UTC).
-Quality events: run_id, source, ts, severity, stage, message, response_bytes, response_sha256.
+Snapshot fields retained: `instrument_id, ts, mark_px, oracle_px, mid_px, prev_day_px,
+open_interest, oi_usd, funding_rate, funding_interval_h, premium, day_ntl_vlm,
+max_leverage, at_oi_cap, source, run_id` and storage provenance where present.
+Metadata: `venue, dex, base, size_multiplier, asset_class, underlying, quote,
+session_calendar, listed_at, delisted_at, first_seen_at, updated_at`, plus import
+symbol metadata. `premium` is the source's premium; `mark_oracle_premium` explicitly
+measures mark versus oracle. No spot leadership or wallet cluster value is invented.
 
-Missing observations remain holes; there is no filling or source substitution. A failed
-source can leave an older row in latest_snapshots: display its own ts/source together
-with health status. The reader's stale_note names a corrupt generation fallback.
-An empty Snapshot has kind="empty" and must be rendered as “No data yet”.
-Readers capture artifact bytes once so an already opened request survives retention.
-SHA256 validation is optional (`open_current(..., verify_sha256=True)`); size checks
-always run. No history artifacts or pages are introduced in phase 1.
+OI/funding changes match instrument **and source**, using the newest observation
+in (now−window−1h, now−window]. A missing denominator stays null; no cross-source
+splice or zero fill occurs. Latest rows may be stale; consult `ts`. Buckets are
+crypto majors (BTC/ETH/SOL/HYPE), crypto alts, index, equity (single stocks and
+classified ETFs), commodity, fx, pre_ipo and unclassified. Coinalyze aggregate OI
+is excluded from leverage totals and venue history to avoid counting native venues
+twice; it remains available in latest snapshots and crypto analytics.
+
+NYSE uses pandas-market-calendars if installed. Otherwise `config/calendars.yaml`
+provides 2026–2027 holidays and early closes, with 09:30–16:00 America/New_York
+weekday hours and DST-aware wall times. The fallback is named in every row and
+returns unavailable outside those years. Cash rows from an unfinished cash day
+are excluded. Missing cash produces null comparison values and “no cash reference”.
+
+Health reads runs in time order and quality events through now. Failed/degraded
+stages or error events increment the streak once per run; a good stage resets it
+and records its run observation time. Warning-only misses do not degrade a good
+source. Event-only sources have no invented success time. Coverage reports latest
+snapshot counts by stored source (a stage without matching snapshot source has zero).
+Unclassified count includes active instruments without snapshots. `data_root_bytes`
+counts allocated blocks once per inode; `disk` reports containing-filesystem total,
+used and free bytes. Generation ID is inserted by the publisher before serialization.
+
+## History inventory
+
+All are parquet; common `as_of, source` columns are additional to those below.
+
+| Artifact | Columns / construction | Pages |
+|---|---|---|
+| crypto_cross_section | v1 `cross_sectional_table`: `symbol, funding_rate, funding_z90, oi_usd, oi_src, oi_change_7d, oi_z90, return_30d, momentum_z90, funding_rank, oi_rank`; `crowding` from label_table; current_basis adds `ts, age_h, stale`, each venue's `*_apr_%`, and each pair's `*_apr_%, *_z, *_paying` | Crypto |
+| regime | `ts, funding_z, funding_pct, oi_z, momentum_z, breadth, dvol_pct, regime, universe_recorded, n_components`; unchanged compute_regime components and mean | Regime, Home context |
+| regime_returns | `bucket, regime_lo, regime_hi, n_days, avg_coins, avg_components, recorded_universe_days`, BTC/universe 7d/30d `{n,p25_%,med_%,p75_%}`, `limitations`; unchanged prior-history bucket_table | Regime |
+| lab_regime_buckets | Same bucket table and limitations as regime_returns; v1 `dashboard/pages/6_Research.py` has this one data builder, reused without Streamlit | Lab |
+| liquidations_daily | `symbol, day, long_usd, short_usd` from daily_liquidations; hourly sums with at least 20 observations take precedence, otherwise the named daily-row fallback | Liquidations, Crypto |
+| flush_events | `symbol, ts, side, usd, ratio, z`; flush_events over hourly-only flush_panel, last 48h | Liquidations, Home |
+| top_flush_now | `symbol, ts, usd, ratio, z, oi_usd, oi_src, window` (long/short); ten per side, latest observations no older than six hours | Liquidations, Home |
+| oi_history_hourly | `hour, bucket, venue, source, oi_usd`; latest instrument observation per hour, then sum by bucket/venue/source, last 90 days; overlapping Coinalyze aggregate excluded | Leverage |
+| funding_history_hourly | `instrument_id, hour, observed_at, rate, interval_h, funding_per_hour, premium, kind, source`; latest native observation per hour, 30 days, no interpolation | Crypto, Tradfi, Market |
+| options_metrics | Tagged union `component`: term_structure/rr25 have `ts, currency, expiry, days_to_expiry, atm_iv, call25_iv, put25_iv, rr25, total_oi, timestamp_quality`; dvol has `currency, ts, open, high, low, close`; vol_spread has `currency, ts, dvol, rv30_close_to_close, rv30_parkinson, spread, spread_pct` (trailing-year percentile). Null columns across components are intentional | Regime |
+| market_detail_series | Tagged union `component`: snapshot has `instrument_id, ts` (hour), `observed_at, oi_usd, mark_px, oracle_px, premium, funding_rate, funding_interval_h, venue, underlying, bucket`; funding has `instrument_id, ts, rate, interval_h, premium`; candle has `instrument_id, ts, interval, open, high, low, close, volume`; cash has `instrument_id, underlying, date, close`. Snapshot/funding/hourly candles cover 90 days; daily candles cover all stored history to listing; cash overlays use completed closes | Market |
+
+Analytics reuse the existing v1-compatible views and formulas under an injected
+observation cutoff and query cache. No query may select future observations.
+Options expiries and return horizon names can refer to future dates; they are
+contracts, not future observations. Legacy availability times and historical
+classification revisions cannot be reconstructed. Lab/regime returns explicitly
+retain the survivorship, overlapping-window and unknown-membership limitations;
+they are descriptive context, not passed setups.
+
+## Publication, cache and measured size
+
+Manifest fields: `generation_id, as_of, published_at, artifacts, notes`. Each entry
+has `path, kind, rows, bytes, sha256, written_or_linked`. Files and manifest are
+fsynced before atomic pointer swap; retain 48 generations. Omitted history is
+hard-linked (named cross-filesystem copy fallback), including its missing-input
+notes. Rebuilt history replaces its prior notes.
+
+Reader LRU holds **three generations**, keyed by data-root generation directory
+and generation ID. Requests resolve current once, stat files for corruption or
+removal, and reuse captured bytes and decoded tables. Returned DataFrames and
+manifests are copies. Optional SHA256 verification upgrades an unverified cache
+entry. Corrupt/missing generations fall back with a stale note. Captured requests
+survive retention. Tests cover concurrent publication and DuckDB-free imports.
+
+Frozen v1 copy imported read-only into `/tmp/cdash-step3a-frozen`, cutoff
+2026-12-07 09:00 UTC (Parquet bytes, not in-memory sizes):
+
+| Intraday artifact | Rows | Bytes |
+|---|---:|---:|
+| latest_snapshots | 815 | 110,765 |
+| snapshots_48h | 9,488 | 127,672 |
+| leverage_map | 8 | 5,604 |
+| movers | 60 | 6,302 |
+| offhours_board | 175 | 52,600 |
+| health | JSON | 593 |
+
+History build/publication: 29.11 s; subsequent tick: 0.28 s, all 11 history files
+linked. Largest history: market_detail_series, 600,396 rows / 7,819,497 bytes;
+options_metrics: 202,176 rows / 5,359,330 bytes. Frozen data has only a few hours
+of HIP-3 observations, so this is not a full two-day live-size projection. The
+$1M cutoff limits the high-frequency series; every active market remains in
+latest_snapshots and history. The manifest exposes exact sizes on every publish.

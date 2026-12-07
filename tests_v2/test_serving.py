@@ -177,7 +177,7 @@ def test_tick_artifacts():
     snap = open_current(paths, verify_sha256=True)
     latest, series = snap.table('latest_snapshots'), snap.table('snapshots_48h')
     health = snap.json('health')
-    assert not latest.empty and len(latest) == len(series)
+    assert not latest.empty and len(series) == int(latest.oi_usd.gt(1_000_000).sum())
     assert {'asset_class', 'venue', 'underlying', 'source', 'ts'} <= set(latest)
     assert latest['instrument_id'].is_unique
     assert latest['ts'].max() <= NOW
@@ -196,8 +196,9 @@ def test_tick_window_and_failed_source_health():
     paths.ensure()
     with market.write_session(paths, 'test') as conn:
         market.run_migrations(conn)
+        market.upsert(conn, 'instruments', pd.DataFrame([dict(instrument_id='hl:BTC')]), ['instrument_id'])
         market.upsert(conn, 'market_snapshots', pd.DataFrame([
-            dict(instrument_id='hl:BTC', ts=NOW + offset, source='hyperliquid', run_id='run')
+            dict(instrument_id='hl:BTC', oi_usd=2_000_000, ts=NOW + offset, source='hyperliquid', run_id='run')
             for offset in [timedelta(hours=-49), timedelta(hours=-48),
                            timedelta(minutes=-5), timedelta(minutes=5)]
         ]), ['instrument_id', 'ts'])

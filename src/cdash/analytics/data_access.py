@@ -30,6 +30,20 @@ def analytics_now(now=None):
 
 
 @contextmanager
+def connection_session(connection, *, now):
+    """Bind an existing locked connection without opening or changing its transaction."""
+    tokens = [(_CONNECTION, _CONNECTION.set(connection)),
+              (_NOW, _NOW.set(analytics_now(now))),
+              (_CUTOFF, _CUTOFF.set(analytics_now(now)))]
+    try:
+        with query_cache():
+            yield connection
+    finally:
+        for variable, token in reversed(tokens):
+            variable.reset(token)
+
+
+@contextmanager
 def read_session(paths=None, *, now=None, frozen_inputs=False):
     """Bind a read-only transaction and optional as-of cutoff for an entire run.
 

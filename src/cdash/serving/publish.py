@@ -30,7 +30,7 @@ def _fsync(path):
         os.close(fd)
 
 
-def publish(paths, artifacts: dict[str, Artifact], now) -> str:
+def publish(paths, artifacts: dict[str, Artifact], now, *, notes=None) -> str:
     require_db_lock(paths)
     if now.tzinfo is None:
         raise ValueError('now must have a timezone')
@@ -45,6 +45,9 @@ def publish(paths, artifacts: dict[str, Artifact], now) -> str:
     base = paths.generations / generation_id
     base.mkdir()  # Never reuse a generation, even after an interrupted publish.
     entries = {}
+    retained_notes = {k: v for k, v in previous.manifest.get("notes", {}).items()
+                      if k.split(".")[0] in supplied and supplied[k.split(".")[0]].content is None}
+    retained_notes.update(notes or {})
     for name, artifact in supplied.items():
         if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
             raise ValueError(f'Invalid artifact name: {name}')
@@ -65,6 +68,8 @@ def publish(paths, artifacts: dict[str, Artifact], now) -> str:
                 method = 'copied'
             entries[name] = {**old, 'written_or_linked': method}
         else:
+            if name == 'health' and isinstance(artifact.content, dict):
+                artifact = Artifact(artifact.kind, {**artifact.content, 'generation_id': generation_id})
             frame = isinstance(artifact.content, pd.DataFrame)
             target = base / f'{name}.{"parquet" if frame else "json"}'
             if frame:
@@ -78,7 +83,7 @@ def publish(paths, artifacts: dict[str, Artifact], now) -> str:
                                  written_or_linked='written')
         _fsync(target)
     manifest = dict(generation_id=generation_id, as_of=now.isoformat(),
-                    published_at=datetime.now(UTC).isoformat(), artifacts=entries)
+                    published_at=datetime.now(UTC).isoformat(), artifacts=entries, notes=retained_notes)
     target = base / 'manifest.json'
     target.write_text(json.dumps(manifest), encoding='utf-8')
     _fsync(target)

@@ -2,7 +2,7 @@
 
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pandas as pd
@@ -11,39 +11,23 @@ from cdash.config import load_instruments
 from cdash.ingest.markets import ingest_funding, ingest_markets
 from cdash.ops.budget import Budget
 from cdash.ops.locks import LockBusy, run_lock
+from cdash.serving.artifacts import HISTORY, build
 from cdash.serving.publish import Artifact
 from cdash.serving.publish import publish as publish_generation
+from cdash.serving.reader import open_current
 from cdash.sources.hyperliquid import Hyperliquid, SourceFailure, timestamp
 from cdash.store import market
 
 
-def publish(paths, conn, now, run_id, stages):
-    """Build phase-1 artifacts from this write session, without future rows."""
-    latest = conn.execute("""
-        SELECT s.*, i.* EXCLUDE (instrument_id)
-        FROM market_snapshots s LEFT JOIN instruments i USING (instrument_id)
-        WHERE s.ts <= ?
-        QUALIFY row_number() OVER (PARTITION BY s.instrument_id ORDER BY s.ts DESC) = 1
-        ORDER BY s.instrument_id
-    """, [now]).fetchdf()
-    series = conn.execute("""
-        SELECT * FROM market_snapshots WHERE ts >= ? AND ts <= ?
-        ORDER BY instrument_id, ts
-    """, [now - timedelta(hours=48), now]).fetchdf()
-    events = conn.execute(
-        'SELECT * FROM quality_events WHERE run_id = ? ORDER BY source, ts',
-        [run_id]).fetchdf()
-    health = dict(run_id=run_id, as_of=now.isoformat(),
-                  per_source_status={k: v for k, v in stages.items() if k not in {'ingest', 'publish'}},
-                  quality_events=json.loads(events.to_json(orient='records', date_format='iso')),
-                  unclassified_instrument_count=conn.execute(
-                      "SELECT count(*) FROM instruments WHERE asset_class = 'unclassified' "
-                      "AND first_seen_at <= ?", [now]).fetchone()[0])
-    return publish_generation(paths, {
-        'latest_snapshots': Artifact('intraday', latest),
-        'snapshots_48h': Artifact('intraday', series),
-        'health': Artifact('intraday', health),
-    }, now)
+def publish(paths, conn, now, run_id, stages, *, history=False):
+    artifacts, notes = build(conn, paths, now, run_id, stages, history=history)
+    if not history:
+        previous = open_current(paths)
+        for name in HISTORY:
+            if name not in previous.manifest.get('artifacts', {}):
+                artifacts[name] = Artifact('history', pd.DataFrame(columns=['as_of', 'source']))
+                notes[name] = 'History has not been built by collect or daily yet.'
+    return publish_generation(paths, artifacts, now, notes=notes)
 
 
 def _status(paths, run_id, now, events, stages, status):
@@ -128,7 +112,7 @@ def _tick(paths, now, client, config):
                                      'funding': funding_count, 'quality_events': len(events)}),
                 )]), ['run_id'])
                 generation_id = publish(paths, conn, now, run_id, stages)
-                stages['publish'] = {'status': 'ok', 'rows': 3, 'generation_id': generation_id}
+                stages['publish'] = {'status': 'ok', 'rows': 6, 'generation_id': generation_id}
                 conn.execute('UPDATE runs SET stages = ? WHERE run_id = ?',
                              [json.dumps(stages), run_id])
                 conn.execute('COMMIT')

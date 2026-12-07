@@ -192,13 +192,13 @@ def fetch(client, bases, now):
         if parsed is not None:
             rows, missing = parsed
             result.add(table, rows)
-            if liquidations:
-                valid_bases = {mapping[symbol] for symbol in set(mapping) - missing}
-                for base in set(mapping.values()) - valid_bases:
-                    result.fail(source + ':base:' + base, ValueError())
+            valid_bases = {mapping[symbol] for symbol in set(mapping) - missing}
+            for base in set(mapping.values()) - valid_bases:
+                result.fail(source + ':base:' + base, ValueError())
             for symbol in missing:
-                result.fail(source + ':' + symbol, ValueError(), severity='warning' if liquidations else 'error')
-                if liquidations:
-                    result.errors[source + ':' + symbol]['message'] = 'Market has no valid liquidation history list'
+                result.fail(source + ':' + symbol, ValueError(), severity='warning')
+                result.errors[source + ':' + symbol]['message'] = (
+                    'Market has no valid liquidation history list' if liquidations
+                    else 'Market has no valid open interest history list')
                 result.errors[source + ':' + symbol].update(getattr(client, 'response_metadata', {}))
     return result

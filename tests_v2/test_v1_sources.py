@@ -453,3 +453,22 @@ def test_coinalyze_liquidation_warning_and_base_failure(coverage, code):
             24 if coverage == 'partial' else 0,)
     status = json.loads((paths.status / 'collect.json').read_text())
     assert status['stages']['coinalyze']['status'] == ('ok' if code == 0 else 'degraded')
+
+
+@pytest.mark.parametrize('valid, degraded', [(True, False), (False, True)])
+def test_coinalyze_oi_misses_are_warnings_unless_base_has_no_valid_market(valid, degraded):
+    from cdash.sources.coinalyze import fetch
+
+    payload = fixture('coinalyze')
+    client = MagicMock()
+    client.response_metadata = {}
+    client.perp_symbols_for_bases.return_value = {'BTCUSD_PERP.A': 'BTC', 'BTCUSDC_PERP.A': 'BTC'}
+    client.liquidation_history.return_value = [
+        payload['liquidations'][0], dict(symbol='BTCUSDC_PERP.A', history=[])]
+    client.open_interest_history.return_value = [
+        payload['oi'][0] if valid else dict(symbol='BTCUSD_PERP.A'),
+        dict(symbol='BTCUSDC_PERP.A', history=None)]
+    result = fetch(client, {'BTC'}, NOW)
+    assert result.degraded == degraded
+    assert result.errors['coinalyze:market_snapshots:BTCUSDC_PERP.A']['severity'] == 'warning'
+    assert ('coinalyze:market_snapshots:base:BTC' in result.errors) == degraded

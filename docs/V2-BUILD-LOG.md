@@ -281,3 +281,11 @@ Codex in parallel throwaway worktrees (`crypto-dashboard-v2-dev-e`, `-dev-w`, br
 lists merged). The side worktrees and branches are removed after the pick; `v2` stays the
 single plan branch. A Codex sandbox run of the web tests hung (TestClient inside the
 sandbox); the same tests pass outside it in 4 s; the stuck processes were stopped.
+
+### 2026-12-07 — step 3a: page serving artifacts
+Built six intraday and eleven history artifacts, shared tick/collect/daily builders, manifest notes, NYSE calendar and three-generation reader LRU.
+Health now supplies last-good times/failure streaks; Coinalyze per-market OI misses warn, with base-level failure when no market is valid.
+Checks: 292 offline tests pass (21 new cases); ruff and scoped whitespace checks clean; generated/empty pages, DuckDB-free reader and concurrent publication pass.
+Frozen v1 import/publish in /tmp: history 29.11 s, tick 0.28 s, all eleven history files linked; intraday sizes 593–127,672 bytes, documented in ARTIFACTS.md.
+Choices: $1M OI cutoff for 48h charts; omit overlapping Coinalyze aggregates from venue totals; reuse the one bucket table actually present in v1 Research.
+No new dependencies, network, production writes, service changes or commits; no soak started. Changes ready for reviewer checks and commit.
