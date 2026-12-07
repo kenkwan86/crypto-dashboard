@@ -46,6 +46,9 @@ on the VPS as systemd --user units (linger enabled):
   only; log `logs/briefing.log`).
 
 Both share `logs/.collect.lock`, so the briefing waits for a running collection.
+- `crypto-dashboard-web.service` - the Streamlit dashboard, always on, bound to
+  the VPS Tailscale IP only: http://kk-vps1.tail7fcf8c.ts.net:8501 (or
+  http://100.91.17.94:8501) from any device on the tailnet.
 
 See `CLAUDE.md` for schemas and commands, `docs/` for system docs.
 
