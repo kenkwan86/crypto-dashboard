@@ -276,5 +276,5 @@ def test_stale_listings_and_aggregate_funding_heat():
         assert '/m/coinalyze:BTC' not in home
         assert '/m/hl:BTC' not in home
         crypto = client.get('/crypto').text
-        assert 'All-exchange OI (Coinalyze)' in crypto
+        assert 'Coinalyze ref OI (excl. HL)' in crypto
         assert '/m/coinalyze:BTC' not in crypto

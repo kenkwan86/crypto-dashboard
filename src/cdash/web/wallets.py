@@ -16,8 +16,9 @@ CONSENSUS_COLUMNS = [('instrument_id', 'Market'), ('net_notional_usd', 'Net noti
                      ('change_1h', 'Change 1h'), ('change_24h', 'Change 24h'),
                      ('side', 'Net side'), ('average_entry', 'Net-side avg entry'), ('mark', 'Mark'),
                      ('side_pnl_pct', 'Net side PnL')]
-BAND_COLUMNS = [('instrument_id', 'Market'), ('band_lower_pct', 'From % of mark'),
-                ('band_upper_pct', 'To % of mark'), ('notional_usd', 'Notional (USD)'), ('wallets', 'Wallets')]
+BAND_COLUMNS = [('instrument_id', 'Market'), ('liquidates', 'Liquidates'), ('band_lower_pct', 'From % of mark'),
+                ('band_upper_pct', 'To % of mark'), ('price_from', 'Price from'), ('price_to', 'Price to'),
+                ('notional_usd', 'Notional (USD)'), ('wallets', 'Wallets')]
 FLOW_COLUMNS = [('instrument', 'Market'), ('bought_usd', 'Bought (USD)'), ('sold_usd', 'Sold (USD)'),
                 ('net_usd', 'Net (USD)'), ('wallets', 'Wallets'), ('wallet_addresses', 'Largest wallets')]
 POSITION_COLUMNS = [('instrument', 'Market'), ('size', 'Size'), ('entry', 'Entry'),
@@ -78,6 +79,7 @@ def table(snapshot, artifact, title, *, data=None, columns=None, note=''):
 ACTION_HOURS = 4
 ACTION_COLUMNS = [('address', 'Wallet'), ('style', 'Style'), ('instrument', 'Market'), ('side', 'Side'),
                   ('labels', 'What'), ('notional_usd', 'Notional (USD)'), ('vwap', 'Avg price'),
+                  ('position', 'Position now'), ('position_notional_usd', 'Position size (USD)'),
                   ('position_pnl_pct', 'Position PnL now'), ('prints', 'Prints'),
                   ('first_fill_ts', 'First fill'), ('last_fill_ts', 'Last fill')]
 
@@ -93,7 +95,7 @@ def wallet_actions(snapshot, prints, now, hours=ACTION_HOURS):
         return pd.DataFrame(columns=columns)
     size = recent['size'].abs() if 'size' in recent else pd.Series(np.nan, index=recent.index)
     price = recent['avg_px'] if 'avg_px' in recent else pd.Series(np.nan, index=recent.index)
-    recent = recent.assign(value=price * size, qty=size,
+    recent = recent.assign(value=price * size, qty=size.where(price.notna()),
                            first=recent['first_fill_ts'] if 'first_fill_ts' in recent else recent.last_fill_ts,
                            label=recent['label'] if 'label' in recent else None,
                            source=recent['source'] if 'source' in recent else None,
@@ -107,9 +109,13 @@ def wallet_actions(snapshot, prints, now, hours=ACTION_HOURS):
     actions['vwap'] = actions.value / actions.qty.where(actions.qty > 0)
     # Is the wallet adding to a winner or averaging into a loser? Its open position now says.
     positions = open_positions(snapshot)
-    if {'address', 'instrument', 'pnl_pct'} <= set(positions):
-        actions = actions.merge(positions[['address', 'instrument', 'pnl_pct']].rename(
-            columns={'pnl_pct': 'position_pnl_pct'}), on=['address', 'instrument'], how='left')
+    if {'address', 'instrument', 'pnl_pct', 'size', 'notional_usd'} <= set(positions):
+        now_held = positions.assign(
+            position=np.where(positions['size'] > 0, 'long', 'short'),
+            position_notional_usd=positions.notional_usd.abs())
+        actions = actions.merge(now_held[['address', 'instrument', 'position', 'position_notional_usd', 'pnl_pct']]
+                                .rename(columns={'pnl_pct': 'position_pnl_pct'}),
+                                on=['address', 'instrument'], how='left')
     ranks = frame(snapshot, 'wallet_rankings')
     if {'address', 'style', 'tradytics_rank'} <= set(ranks):
         styles = ranks.sort_values('tradytics_rank').drop_duplicates('address')[['address', 'style']]
@@ -161,9 +167,17 @@ def open_positions(snapshot):
             if position.get('size'):
                 rows.append({**position, 'address': profile['address']})
     data = pd.DataFrame(rows)
-    if not data.empty and {'unrealized_pnl', 'notional_usd'} <= set(data):
-        notional = data.notional_usd.abs()
-        data['pnl_pct'] = data.unrealized_pnl / notional.where(notional > 0)
+    if data.empty:
+        return data
+    # Only wallets followed now: a wallet that left the set keeps its last observed position.
+    ranks = frame(snapshot, 'wallet_rankings')
+    if {'address', 'followed'} <= set(ranks):
+        followed = set(ranks.loc[ranks.followed.fillna(False).astype(bool), 'address'])
+        data = data[data.address.isin(followed)].copy()
+    if {'unrealized_pnl', 'size', 'entry'} <= set(data):
+        # Return on entry cost, the same basis as the consensus table.
+        cost = pd.to_numeric(data['size'], errors='coerce').abs() * pd.to_numeric(data.entry, errors='coerce')
+        data['pnl_pct'] = pd.to_numeric(data.unrealized_pnl, errors='coerce') / cost.where(cost > 0)
     return data
 
 
@@ -173,14 +187,15 @@ def market_wallets(snapshot, instrument, mark=None):
     data = data[data.instrument.eq(instrument)].copy() if 'instrument' in data else data
     if not data.empty:
         ranks = frame(snapshot, 'wallet_rankings')
-        if {'address', 'style', 'tradytics_rank'} <= set(ranks):
-            best = ranks.sort_values('tradytics_rank').drop_duplicates('address')
+        if {'address', 'style', 'tradytics_rank', 'segment'} <= set(ranks):
+            here = ranks[ranks.segment.eq('equity_macro' if hip3(instrument) else 'crypto')]
+            best = here.sort_values('tradytics_rank').drop_duplicates('address')
             data = data.merge(best[['address', 'style', 'tradytics_rank']].rename(
                 columns={'tradytics_rank': 'rank'}), on='address', how='left')
         data['side'] = np.where(data['size'] > 0, 'long', 'short')
         notional = data.notional_usd.abs()
-        if mark:
-            data['liq_distance'] = data.liquidation_price / mark - 1
+        if mark and mark > 0 and 'liquidation_price' in data:
+            data['liq_distance'] = pd.to_numeric(data.liquidation_price, errors='coerce') / mark - 1
         data = data.assign(order=notional).sort_values('order', ascending=False).drop(columns='order')
     return table(snapshot, 'wallet_profiles', 'Followed wallets in this market', data=data,
                  columns=MARKET_WALLET_COLUMNS,

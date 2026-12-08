@@ -6,7 +6,7 @@
 {% if wallet %}<section class="panel"><h2>Personal label and pin</h2>
 <form method="post" action="/wallet/{{ wallet.address }}/label"><label>Your label <input name="label" maxlength="120" value="{{ wallet.label }}"></label><button>Save label</button></form>
 <form method="post" action="/wallet/{{ wallet.address }}/pin"><input type="hidden" name="pinned" value="{{ '0' if wallet.pinned else '1' }}"><button>{{ 'Unpin' if wallet.pinned else 'Pin' }} wallet</button></form><p class="note">Only your own labels. Pins enter the next scoring run.</p></section>{% endif %}
-{% if request.url.path == '/flow' %}<form method="get"><label>Market <input name="instrument" value="{{ request.query_params.get('instrument', '') }}"></label><label>Side <select name="side"><option value="">All</option><option value="B">Buy</option><option value="A">Sell</option></select></label><label>Print <select name="label"><option value="">All</option><option>open</option><option>add</option></select></label><button>Filter</button></form>{% endif %}
+{% if request.url.path == '/flow' %}<form method="get"><label>Market <input name="instrument" value="{{ request.query_params.get('instrument', '') }}"></label><label>Side <select name="side"><option value="">All</option><option value="B">Buy</option><option value="A">Sell</option></select></label><label>Print <select name="label"><option value="">All</option><option>open</option><option>add</option><option>trim</option><option>close</option><option>flip</option></select></label><button>Filter</button></form>{% endif %}
 <p class="stamp" title="Serving generation {{ snapshot.generation_id or 'not available' }}">Updated {{ snapshot.as_of|timestamp(now) }}</p>
 {% if request.url.path == '/health' %}
 {% include '_health.html' %}

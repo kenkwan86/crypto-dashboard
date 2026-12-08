@@ -101,6 +101,23 @@ def stream_flow(conn, now, scores):
     return flow[columns]
 
 
+MATCHED_SHARE = 0.8
+
+
+def matched_change(group, before, observed, instrument):
+    """Net notional change over wallets observed at both times (prior holdings of wallets that
+    since closed included). Shown only when those wallets hold >= MATCHED_SHARE of the market's
+    current gross notional, so a newly followed wallet does not blank the change for a day."""
+    now_rows = group[group.address.isin(observed)]
+    gross = group.notional_usd.abs().sum()
+    covered = now_rows.notional_usd.abs().sum()
+    if gross > 0 and covered / gross < MATCHED_SHARE:
+        return np.nan
+    prior = before[before.index.get_level_values('instrument') == instrument] if len(before) else before
+    prior_total = prior[prior.index.get_level_values('address').isin(observed)].sum() if len(prior) else 0.0
+    return now_rows.notional_usd.sum() - (0.0 if pd.isna(prior_total) else prior_total)
+
+
 def build(conn, now, *, config=None):
     scores = selected(conn, now)
     followed = set(scores.loc[scores.followed.fillna(False), 'address'])
@@ -112,13 +129,15 @@ def build(conn, now, *, config=None):
                          [now]).df().set_index('instrument_id')
     changes = {}
     polled = {}
+    old_by = {}
     for hours in (1, 24):
         old = positions_at(conn, now-pd.Timedelta(hours=hours))
         old = old[old.address.isin(followed)]
         changes[hours] = old.groupby('instrument').notional_usd.sum(min_count=1)
         # A wallet observed by then with no row in a market held nothing there (closes are
-        # written as explicit zeros); a wallet not yet observed makes the change unknown.
+        # written as explicit zeros); a wallet not yet observed is left out of the change.
         polled[hours] = set(old.address)
+        old_by[hours] = old.groupby(['instrument', 'address']).notional_usd.sum(min_count=1)
     consensus = []
     for instrument, group in current.groupby('instrument'):
         total = group.notional_usd.sum(min_count=1)
@@ -128,12 +147,11 @@ def build(conn, now, *, config=None):
         held = group[(np.sign(group['size']) == side) & group.entry.notna() & (group['size'] != 0)] \
             if side else group.iloc[:0]
         entry = np.average(held.entry, weights=held['size'].abs()) if len(held) else None
-        active = set(group.loc[group['size'] != 0, 'address'])
         consensus.append(dict(instrument_id=instrument, net_notional_usd=total,
             long_wallets=group.loc[group['size'] > 0, 'address'].nunique(),
             short_wallets=group.loc[group['size'] < 0, 'address'].nunique(),
-            **{f'change_{hours}h': total - changes[hours].get(instrument, 0.0)
-               if active <= polled[hours] else np.nan for hours in (1, 24)},
+            **{f'change_{hours}h': matched_change(group, old_by[hours], polled[hours], instrument)
+               for hours in (1, 24)},
             side='long' if side > 0 else 'short' if side < 0 else None, average_entry=entry,
             mark=mark, side_pnl_pct=(mark / entry - 1) * side if entry and mark else None,
             position_as_of=group.ts.min(),
@@ -154,10 +172,14 @@ def build(conn, now, *, config=None):
     bands = bands[bands.distance.between(-.1, .1) & (bands['size'] != 0)].copy()
     bands['band_lower_pct'] = np.minimum(9, np.floor((bands.distance*100).round(8)))
     bands['notional_usd'] = bands.notional_usd.abs()
-    bands = bands.groupby(['instrument_id', 'band_lower_pct'], as_index=False).agg(
+    # Longs liquidate below the mark (forced selling), shorts above it (forced buying).
+    bands['liquidates'] = np.where(bands['size'] > 0, 'longs (sell)', 'shorts (buy)')
+    bands = bands.groupby(['instrument_id', 'band_lower_pct', 'liquidates'], as_index=False).agg(
         notional_usd=('notional_usd', 'sum'), wallets=('address', 'nunique'),
-        position_as_of=('ts', 'min'), mark_as_of=('mark_as_of', 'min'))
+        position_as_of=('ts', 'min'), mark_as_of=('mark_as_of', 'min'), mark=('mark', 'last'))
     bands['band_upper_pct'] = bands.band_lower_pct+1
+    bands['price_from'] = bands.mark * (1 + bands.band_lower_pct / 100)
+    bands['price_to'] = bands.mark * (1 + bands.band_upper_pct / 100)
     return dict(consensus=pd.DataFrame(consensus), prints_feed=feed, flow=flow,
                 liquidation_bands=bands,
                 consensus_events=conn.execute('SELECT * FROM consensus_events WHERE first_seen_at <= ?',

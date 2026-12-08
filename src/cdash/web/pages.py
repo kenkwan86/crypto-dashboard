@@ -278,6 +278,20 @@ SPLIT = 10  # market columns up to and including funding; venue-specific columns
 HIP3_COLUMNS = MARKET_COLUMNS[:SPLIT] + [('funding_status', 'Funding baseline')] + MARKET_COLUMNS[SPLIT:]
 
 
+WALLET_NET_COLUMNS = [('wallet_net_usd', 'Followed wallets net (USD)'), ('wallet_split', 'Wallets L / S')]
+
+
+def with_wallets(snapshot, data):
+    """Followed-wallet net position per market, from the consensus table, beside OI and funding."""
+    consensus = frame(snapshot, 'consensus')
+    if data.empty or 'instrument_id' not in data or not {'instrument_id', 'net_notional_usd'} <= set(consensus):
+        return data
+    nets = consensus[['instrument_id', 'net_notional_usd', 'long_wallets', 'short_wallets']].rename(
+        columns={'net_notional_usd': 'wallet_net_usd'})
+    nets['wallet_split'] = nets.long_wallets.astype('Int64').astype(str) + ' / ' + nets.short_wallets.astype('Int64').astype(str)
+    return data.merge(nets[['instrument_id', 'wallet_net_usd', 'wallet_split']], on='instrument_id', how='left')
+
+
 def order_markets(data):
     """Fresh before stale, Hyperliquid before reference venues, then by OI."""
     if data.empty or 'instrument_id' not in data:
@@ -350,7 +364,8 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             closed = closed.loc[closed.move_since_cash_close.abs().nlargest(10).index]
             add(panel(snapshot, 'offhours_board', 'Off-hours move board',
                       [('instrument_id', 'Market'), ('move_since_cash_close', 'Move'), ('cash_date', 'Cash date')], data=closed))
-        add(panel(snapshot, 'regime', 'Regime context — descriptive only', data=frame(snapshot, 'regime').tail(1), note=LIMITATIONS))
+        add(panel(snapshot, 'regime', 'Regime context — descriptive only', data=frame(snapshot, 'regime').tail(1),
+                  note='Each row is one completed UTC day (dated by its start). ' + LIMITATIONS))
     elif route == '/crypto':
         crypto = select(latest, 'asset_class', 'crypto')
         if {'instrument_id', 'base', 'oi_usd'} <= set(crypto):
@@ -366,11 +381,11 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             cross = cross[fields].rename(columns={c: 'context_' + c for c in ['source', 'as_of', 'ts', 'stale']})
             crypto = crypto.merge(cross, left_on='base', right_on='symbol', how='left', validate='many_to_one')
         crypto_columns = MARKET_COLUMNS[:SPLIT] + [
-            ('aggregate_oi_usd', 'All-exchange OI (Coinalyze)'),
+            ('aggregate_oi_usd', 'Coinalyze ref OI (excl. HL)'),
             ('funding_z90', 'Funding z90'), ('crowding', 'Crowding'),
             ('binance_hyperliquid_apr_%', 'Basis Binance − HL (APR pts)'),
-            ('binance_bybit_apr_%', 'Basis Binance − Bybit (APR pts)')] + MARKET_COLUMNS[SPLIT:]
-        crypto = order_markets(crypto)
+            ('binance_bybit_apr_%', 'Basis Binance − Bybit (APR pts)')] + WALLET_NET_COLUMNS + MARKET_COLUMNS[SPLIT:]
+        crypto = order_markets(with_wallets(snapshot, crypto))
         majors = crypto.loc[crypto.base.isin(['BTC', 'ETH', 'SOL', 'HYPE'])] if 'base' in crypto else crypto.iloc[:0]
         add(panel(snapshot, 'latest_snapshots', 'Crypto majors', crypto_columns, data=majors))
         add(panel(snapshot, 'latest_snapshots', 'Crypto universe', crypto_columns, data=crypto))
@@ -395,7 +410,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             data = select(latest, 'bucket', bucket)
             if 'funding_baseline' in data:
                 data['funding_status'] = data.funding_baseline.map(
-                    lambda v: 'pinned at baseline' if pd.notna(v) and v else 'not pinned / unavailable')
+                    lambda v: 'pinned at baseline' if pd.notna(v) and v else None)
             if 'instrument_id' in data and 'instrument_id' in board:
                 fields = [c for c in ['instrument_id', 'cash_session_open', 'cash_close', 'cash_date',
                                      'cash_source', 'calendar_source', 'move_since_cash_close', 'note'] if c in board]
@@ -408,11 +423,19 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
                 data.loc[valid, 'cash_status'] = 'completed daily close only; not live cash'
                 data.loc[valid & opened, 'cash_premium'] = data.mark_px / data.cash_close - 1
                 data.loc[opened, 'move_since_cash_close'] = float('nan')
-            add(panel(snapshot, 'latest_snapshots', heading + ' perps', HIP3_COLUMNS + [
-                ('cash_premium', 'Premium to cash close'),
-                ('move_since_cash_close', 'Off-hours move'), ('cash_status', 'Cash reference'),
-                ('cash_date', 'Cash date'), ('cash_source', 'Cash source')],
-                data=order_markets(data), note='Cash references are completed daily closes, not intraday quotes. Funding baseline is 0.000625% per hour for pinned HIP-3 markets (serving contract).'))
+            # One comparison column: the premium to the last close in NYSE hours, the move since it off-hours.
+            data['vs_cash_close'] = data.cash_premium.where(data.cash_premium.notna(),
+                                                            data.get('move_since_cash_close'))
+            if 'cash_source' in data:
+                data['cash_source'] = data.cash_source.map(lambda v: str(v).split(':')[-1] if pd.notna(v) else None)
+            data = with_wallets(snapshot, data)
+            add(panel(snapshot, 'latest_snapshots', heading + ' perps', HIP3_COLUMNS[:SPLIT] + WALLET_NET_COLUMNS + [
+                ('vs_cash_close', 'vs cash close'), ('cash_close', 'Cash reference'), ('cash_date', 'Cash date')]
+                + HIP3_COLUMNS[SPLIT:] + [('cash_source', 'Cash source')],
+                data=order_markets(data),
+                note='vs cash close: in NYSE hours, the perp premium to the last completed daily close; off-hours, '
+                     'the move since that close. Cash references are completed daily closes, not live quotes; '
+                     '— means no close is available. Funding baseline marks HIP-3 markets pinned at 0.000625% per hour.'))
         sections.extend(positioning(snapshot, equity_only=True))
     elif route == '/m/':
         market = select(latest, 'instrument_id', instrument)
@@ -515,5 +538,6 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
     elif route == '/setups':
         sections.extend(setups.setups_sections(snapshot))
     elif route == '/lab':
-        add(panel(snapshot, 'lab_regime_buckets', 'Forward returns by regime bucket', note=LIMITATIONS))
+        add(panel(snapshot, 'lab_regime_buckets', 'Forward returns by regime bucket', note=LIMITATIONS,
+                  data=frame(snapshot, 'lab_regime_buckets').drop(columns=['limitations'], errors='ignore')))
     return sections, 200

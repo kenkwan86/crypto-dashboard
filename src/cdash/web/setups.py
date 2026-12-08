@@ -80,6 +80,8 @@ def live_panel(snapshot):
 
 
 DIRECTIONS = {
+    'S3': {1: 'volatility expansion (no price direction)'},
+    'S5': {1: 'premium fade (narrowing)', -1: 'premium widening'},
     'S6': {1: 'short HL / long Binance (carry)', -1: 'long HL / short Binance (carry)'},
     'S8': {1: 'premium fade (narrowing)', -1: 'premium widening'},
 }

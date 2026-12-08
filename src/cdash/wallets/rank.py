@@ -71,7 +71,9 @@ def trade_stats(conn, now):
     """Per-wallet style and closing-order results from stored fills; empty when none."""
     frame = conn.execute('''
         WITH f AS (
-            SELECT lower(address) AS address, oid, instrument, ts, fee, closed_pnl,
+            SELECT lower(address) AS address,
+                   coalesce('twap:' || json_extract_string(raw, '$.twapId'), oid) AS oid,  -- a TWAP is one order
+                   instrument, ts, fee, closed_pnl,
                    TRY_CAST(json_extract_string(raw, '$.crossed') AS BOOLEAN) AS crossed
             FROM wallet_fills WHERE ts > ? AND ts <= ?),
         style AS (
@@ -161,11 +163,16 @@ def candidates(conn, now, *, settings=None, pinned=frozenset()):
     # Wallets already screened as bots (and still fresh) do not take candidate places.
     known_bots = {a for a, r in screen.results(conn).items()
                   if r['style'] == 'bot' and r['screened_at'] is not None and r['screened_at'] > now - screen.MAX_AGE}
+    vaults = {r[0] for r in conn.execute("SELECT lower(address) FROM wallets WHERE role = 'vault'").fetchall()}
     chosen = set()
-    for column in ('crypto_notional_7d', 'equity_notional_7d'):
+    for segment, column in (('crypto', 'crypto_notional_7d'), ('equity_macro', 'equity_notional_7d')):
         members = segment_members(frame, settings, pinned, column)
-        members = members[members['class'].eq('directional') & (members.pnl_30d > 0)
-                          & ~members.address.isin(known_bots)]
+        # Only wallets that could be ranked take a screen place.
+        members = members[members['class'].eq('directional') & (members.pnl_30d > 0) & (members.pnl_all > 0)
+                          & ~members.address.isin(known_bots | vaults)]
+        if segment == 'equity_macro':
+            members = members[members.equity_share.fillna(0).ge(EQUITY_MIN_SHARE)
+                              | members.equity_notional_7d.fillna(0).ge(EQUITY_MIN_NOTIONAL)]
         chosen |= set(members.sort_values(['pnl_30d', 'address'], ascending=[False, True])
                       .head(SCREEN_TOP).address)
     return sorted(chosen | (set(frame.address) & set(pinned)))
@@ -192,7 +199,7 @@ def not_ranked(record, screened, segment='crypto'):
         return 'Not screened (outside the top 80 by 30-day PnL, or not yet screened)'
     if record['class'] == 'bot':
         return 'Bot: more than 300 orders a day'
-    if not record['pnl_all'] > 0:
+    if not (record.get('pnl_all') is not None and not pd.isna(record['pnl_all']) and record['pnl_all'] > 0):
         return 'All-time PnL not positive'
     if not (screened.get('closes') or 0) >= MIN_CLOSES:
         return f'Fewer than {MIN_CLOSES} closing orders in 7 days'

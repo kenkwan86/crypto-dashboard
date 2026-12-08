@@ -148,7 +148,11 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
             return PlainTextResponse('Same-origin request required', status_code=403)
         address = address.lower()
         profiles = wallets.frame(request.state.snapshot, 'wallet_profiles')
-        if wallets.select(profiles, 'address', address).empty or action not in {'label', 'pin'}:
+        rankings = wallets.frame(request.state.snapshot, 'wallet_rankings')
+        # Any listed wallet can be labelled or pinned, including bots and unranked ones.
+        known = not (wallets.select(profiles, 'address', address).empty
+                     and wallets.select(rankings, 'address', address).empty)
+        if not known or action not in {'label', 'pin'}:
             return PlainTextResponse('Unknown wallet or action', status_code=404)
         if len(await request.body()) > 4096:
             return PlainTextResponse('Form too large', status_code=413)

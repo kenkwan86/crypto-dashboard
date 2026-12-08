@@ -390,3 +390,18 @@ def test_consensus_change_counts_a_new_entry_from_zero():
     c = out['consensus'].set_index('instrument_id').loc['hl:BTC']
     assert c.change_1h == -500 and pd.isna(c.change_24h)  # not observed 24h ago: unknown
     assert c.side == 'short' and c.side_pnl_pct == pytest.approx(1 - 100 / 110)  # short from 110, mark 100
+
+
+def test_new_small_wallet_does_not_blank_the_change():
+    paths = setup()
+    with market.write_session(paths, 'test') as conn:
+        conn.execute('DELETE FROM wallet_positions')
+        # a: long 900 now, 600 an hour ago. c (newly followed, never observed before) adds 100.
+        for ts, address, notional in [(NOW - pd.Timedelta(hours=1), 'a', 600), (NOW, 'a', 900), (NOW, 'c', 100)]:
+            conn.execute("""INSERT INTO wallet_positions(ts,address,instrument,size,notional_usd,entry)
+                VALUES (?,?,'hl:BTC',?,?,100)""", [ts, address, notional / 100, notional])
+        conn.execute("INSERT INTO wallet_scores(date,address,segment,as_of,followed,control) VALUES (?,'c','crypto',?,true,false)", [NOW.date(), NOW-pd.Timedelta(hours=2)])
+        conn.execute("INSERT INTO market_snapshots(instrument_id,ts,mark_px) VALUES ('hl:BTC',?,100)", [NOW])
+        out = aggregate.build(conn, NOW, config=dict(min_wallets=2, notional_usd=10000))
+    c = out['consensus'].set_index('instrument_id').loc['hl:BTC']
+    assert c.change_1h == 300  # a's change; c (10% of gross) is left out instead of blanking it

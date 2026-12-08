@@ -162,7 +162,7 @@ def _latest_options(frame):
     if not {'ts', 'component', 'currency'} <= set(frame):
         return frame
     newest = frame.groupby(['component', 'currency']).ts.transform('max')
-    keep = frame[frame.ts.eq(newest)]
+    keep = frame[frame.ts.eq(newest) & frame.component.ne('rr25')]  # the term structure carries RR25
     return keep.dropna(axis=1, how='all').sort_values(['component', 'currency'])
 
 
@@ -259,6 +259,8 @@ def _setup_week(bundle, paths, now, since):
                       a.setups_hash, g.return_net, g.outcome, g.graded_at
                FROM alerts a LEFT JOIN alert_grades g ON g.alert_id = a.alert_id
                WHERE a.ts >= ? ORDER BY a.ts''', [stamp(since)])]
+        from cdash.web.setups import direction_label
+        alerts = [{**a, 'direction': direction_label(a['setup'], a['direction'])} for a in alerts]
         bundle.add('week_alerts', 'Alerts fired in the last 7 days with outcomes (net of costs)',
                    now, 'app.db alerts, alert_grades', alerts)
         if not alerts:

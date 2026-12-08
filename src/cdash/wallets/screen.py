@@ -50,29 +50,32 @@ def frame_of(fills):
         columns=['time', 'oid', 'coin', 'crossed', 'pnl', 'fee'])
 
 
-def rate(fills, window_days, page):
-    """Orders per ACTIVE day from one page (a bot that trades on one day cannot average itself
-    under the line over seven). A full page is measured over the span it covers."""
+def rate(fills, window_days, page, now):
+    """Orders per active day from one page. Active days are 24-hour blocks counted back from
+    `now` (never more than the window), so a bot that trades on one day cannot average itself
+    under the line over seven, and a rolling window is not split by UTC midnight. A full page
+    is measured over the span it covers."""
     frame = frame_of(fills)
     if frame.empty:
         return 0., float(window_days)
     if len(fills) < page:
-        days = pd.to_datetime(frame.time, unit='ms', utc=True).dt.date.nunique()
-        return frame.oid.nunique() / max(days, 1), float(window_days)
+        blocks = ((milliseconds(now) - frame.time) // 86_400_000).clip(lower=0, upper=window_days - 1)
+        return frame.oid.nunique() / max(blocks.nunique(), 1), float(window_days)
     span = max((frame.time.max() - frame.time.min()) / 86_400_000, MIN_SPAN_DAYS)
     return frame.oid.nunique() / span, float(span)
 
 
 def measure(address, fills, now, *, recent=None, window_days=WINDOW_DAYS, page=PAGE):
-    """One screen row from the 7-day page and, when that page is full, the last day's page."""
+    """One screen row from the 7-day page and, when that page is full, the last day's page.
+    A full page takes the higher of the two rates, so a quiet last day (a weekend for an
+    equity bot) never makes a busy wallet look human."""
     frame = frame_of(fills)
     capped = len(fills) >= page
-    if not capped:
-        per_day, span = rate(fills, window_days, page)
-    elif recent is not None:
-        per_day, span = rate(recent, 1, page)
-    else:
-        per_day, span = rate(fills, window_days, page)
+    per_day, span = rate(fills, window_days, page, now)
+    if capped and recent is not None:
+        day_rate, day_span = rate(recent, 1, page, now)
+        if day_rate > per_day:
+            per_day, span = day_rate, day_span
     base = dict(address=address.lower(), screened_at=now, window_days=float(window_days),
                 fills=len(frame), capped=capped, span_days=span,
                 orders_per_day=round(per_day, 1), style=style(per_day), error=None)
@@ -99,8 +102,10 @@ def stale(conn, addresses, now):
                         [sorted(addresses)]).df()
     when = dict(zip(done.address, done.screened_at, strict=True))
     cutoff = now - MAX_AGE
-    todo = [a for a in addresses if a not in when or pd.isna(when[a]) or when[a] <= cutoff]
-    return sorted(todo, key=lambda a: (a in when, when.get(a) if a in when else now, a))
+    good = {a: t for a, t in when.items() if t is not None and not pd.isna(t)}
+    todo = [a for a in addresses if a not in good or good[a] <= cutoff]
+    # Never screened (or failed) first, then the oldest screens.
+    return sorted(todo, key=lambda a: (a in good, good.get(a, now), a))
 
 
 def fetch(client, addresses, now, *, deadline=None, clock=time.monotonic):

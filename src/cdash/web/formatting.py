@@ -57,7 +57,7 @@ def usd(value):
     return sign + ('$' + number(value) if 0 < value < .01 else f'${value:,.2f}')
 
 
-PRICES = {'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'entry', 'average_entry', 'vwap',
+PRICES = {'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'entry', 'average_entry', 'vwap', 'price_from', 'price_to',
           'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'avg_px', 'price', 'prev_day_px'}
 
 
@@ -116,10 +116,10 @@ def cell(value, key, now):
         return price(value)
     if key.endswith('_usd') or key in {'usd', 'account_value', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
         'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d', 'segment_notional_7d',
-        'crypto_notional_7d', 'equity_notional_7d', 'avg_win', 'avg_loss', 'day_ntl_vlm'} or key.startswith('oi_delta_'):
+        'crypto_notional_7d', 'equity_notional_7d', 'avg_win', 'avg_loss', 'day_ntl_vlm', 'wallet_net_usd', 'position_notional_usd'} or key.startswith('oi_delta_'):
         return usd(value)
     if 'oi_change_' in key or key in {'funding_annualised', 'mark_oracle_premium', 'premium',
-        'week_share', 'month_share', 'entry_vs_mark', 'side_pnl_pct', 'pnl_pct', 'position_pnl_pct', 'liq_distance', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
+        'week_share', 'month_share', 'entry_vs_mark', 'side_pnl_pct', 'vs_cash_close', 'pnl_pct', 'position_pnl_pct', 'liq_distance', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
         'roi_30d'}:
         return percent(value)
     if key in {'win_rate', 'equity_share', 'taker_share'}:

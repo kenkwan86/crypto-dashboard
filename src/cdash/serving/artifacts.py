@@ -382,10 +382,8 @@ def _history(conn, now, add, notes):
                      **{key: effects.get(key) for key in ('threshold', 'forward_hours', 'start', 'end')})
                 for sample in ('base', 'long', 'short') if effects[sample] is not None]
         save('flush_after_effects', pd.DataFrame(rows), 'Coinalyze / fixed OI source / Binance hourly closes; v1 flush.falsifier')
-        tops = flush.top_flush_now(panel, now=now)
+        tops = flush.top_flush_now(panel, now=now, min_usd=FLUSH_MIN_USD)
         top = pd.concat([value.assign(window=key) for key, value in tops.items()], ignore_index=True) if tops else pd.DataFrame()
-        if 'usd' in top:
-            top = top[top.usd.ge(FLUSH_MIN_USD)]
         save('top_flush_now', top, 'Coinalyze / continuous OI source / Binance candles')
         options = []
         for component, factory in [('term_structure', options_metrics.latest_term_structure),

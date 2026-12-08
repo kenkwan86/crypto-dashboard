@@ -12,7 +12,7 @@
 <p>{{ name }} OI <strong>{{ tile.get(key ~ '_oi_usd')|usd }}</strong></p>
 <p class="kpi-sub">{% for period in ['1h', '24h', '7d'] %}{{ period }} {{ tile.get(key ~ '_oi_change_' ~ period)|percent }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% endif %}{% endfor %}</article>{% endfor %}</div>
-<p class="stamp">OI changes need a complete matched set of markets at both times; — means not yet measurable.</p>{% endif %}
+<p class="stamp">OI changes compare markets observed at both times and are shown when those cover at least 80% of OI; — means not yet measurable.</p>{% endif %}
 {% if section.market_links %}<p>Top 30 by OI · <a href="/crypto">All crypto markets</a> · <a href="/tradfi">All equity and macro markets</a></p>{% endif %}
 {% if section.columns and section.rows %}
 {% if section.collapsed %}<details><summary>Published observations</summary>{% endif %}

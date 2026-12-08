@@ -102,7 +102,8 @@ def flush_events(panel: pd.DataFrame | None = None, hours: int = 48, now: pd.Tim
 STALE_HOURS = 6  # a coin's newest hour must be this fresh to count as "current"
 
 
-def top_flush_now(panel: pd.DataFrame | None = None, n: int = 10, now: pd.Timestamp | None = None) -> dict[str, pd.DataFrame]:
+def top_flush_now(panel: pd.DataFrame | None = None, n: int = 10, now: pd.Timestamp | None = None,
+                  min_usd: float = 0) -> dict[str, pd.DataFrame]:
     """Top n coins by their most recent long-flush z and short-flush z.
 
     Coverage is uneven hour to hour, so each coin contributes its newest row -
@@ -118,6 +119,8 @@ def top_flush_now(panel: pd.DataFrame | None = None, n: int = 10, now: pd.Timest
     for side in ("long", "short"):
         table = latest[["symbol", "ts", f"{side}_usd", f"{side}_ratio", f"{side}_z", "oi_usd", "oi_src"]]
         table = table.rename(columns={f"{side}_usd": "usd", f"{side}_ratio": "ratio", f"{side}_z": "z"})
+        # The floor applies before the top n, so dust coins cannot crowd out real liquidations.
+        table = table[table["usd"].fillna(0) >= min_usd]
         out[side] = table.dropna(subset=["z"]).sort_values("z", ascending=False).head(n).reset_index(drop=True)
     return out
 

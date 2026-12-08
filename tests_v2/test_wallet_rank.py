@@ -186,12 +186,14 @@ def test_screen_measures_orders_style_and_capped_rate():
     assert swing['orders_per_day'] == 30 and swing['style'] == 'swing'  # all on one active day
     assert swing['closes'] == 30 and abs(swing['win_rate'] - 20 / 30) < 1e-9
     assert swing['profit_factor'] == round((20 * 9.5 * 5) / (10 * 5.5 * 5), 2)
-    # A full 7-day page: the rate comes from the last day's page (500 orders -> bot)...
-    full = fills_page(2000, start_minutes=9000)
-    day = screen.measure('0xB', full, NOW, recent=fills_page(500, start_minutes=600))
+    # A full page spread over ~6.9 days (288/day) whose last day was busier: the higher rate wins.
+    spread = fills_page(2000, start_minutes=10_000)
+    for i, f in enumerate(spread):
+        f['time'] = int((NOW - pd.Timedelta(minutes=10_000 - 5 * i)).value // 1_000_000)
+    day = screen.measure('0xB', spread, NOW, recent=fills_page(500, start_minutes=600))
     assert day['capped'] and day['orders_per_day'] == 500 and day['style'] == 'bot'
-    # ...and when that is full too, from the span it covers: 2,000 orders in 2,000 minutes.
-    busy = screen.measure('0xB', full, NOW, recent=fills_page(2000, start_minutes=2000))
+    # A full page packed into ~1.4 days stays a bot even when its last day was quiet (a weekend).
+    busy = screen.measure('0xB', fills_page(2000, start_minutes=9000), NOW, recent=[])
     assert busy['orders_per_day'] == round(2000 / (1999 / 1440), 1) and busy['style'] == 'bot'
     assert busy['closes'] == 2000  # results still come from the 7-day page
     assert screen.measure('0xC', [], NOW)['style'] == 'swing'
@@ -246,3 +248,11 @@ def test_equity_rank_needs_real_hip3_activity():
     dabbler = rows[('equity_macro', '0xcrypto1')]
     assert dabbler['tradytics_rank'] is None and 'Mainly a crypto trader' in json.loads(dabbler['metrics'])['screen_note']
     assert rows[('equity_macro', '0xboth')]['tradytics_rank'] == 1
+
+
+def test_rolling_day_is_not_split_by_utc_midnight():
+    # 400 orders in the last 24h straddling midnight UTC: one block, 400 a day.
+    late = pd.Timestamp('2026-12-08T06:00Z')
+    fills = [dict(time=int((late - pd.Timedelta(minutes=3 * i)).value // 1_000_000), coin='BTC', oid=i, tid=i,
+                  crossed=True, closedPnl='0', fee='0') for i in range(400)]
+    assert screen.measure('0xM', fills, late)['orders_per_day'] == 400
