@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 backup
+Description=Crypto Dashboard backup
 
 [Service]
 Type=oneshot

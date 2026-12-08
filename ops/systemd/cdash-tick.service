@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 market tick
+Description=Crypto Dashboard market tick
 
 [Service]
 Type=oneshot

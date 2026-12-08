@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 public wallet trade stream
+Description=Crypto Dashboard public wallet trade stream
 After=network-online.target
 Wants=network-online.target
 

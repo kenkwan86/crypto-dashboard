@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 daily wallet ranking (leaderboard + stream; Quality scorer parked)
+Description=Crypto Dashboard daily wallet ranking (leaderboard + stream; Quality scorer parked)
 
 [Service]
 Type=oneshot

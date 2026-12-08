@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 weekly review
+Description=Crypto Dashboard weekly review
 
 [Service]
 Type=oneshot

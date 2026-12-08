@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto Dashboard v2 setup alerts and grading
+Description=Crypto Dashboard setup alerts and grading
 
 [Service]
 Type=oneshot
