@@ -23,7 +23,7 @@ The old Streamlit app (v1) was retired on 2026-12-08 and lives only in the git t
 - `collect` - hourly Binance, Bybit, Coinalyze and Deribit reference data, plus the hourly wallet sweep
 - `daily` - options chain, Hyperliquid leaderboard (~47k wallets) and reference universe
 - `wallets stream` - always-on public trade stream into `wallet_activity`
-- `wallets rank` - daily wallet ranking (see Wallets below)
+- `wallets rank` - daily wallet screen and ranking (see Wallets below)
 - `brief` / `weekly` - Claude brief through `claude -p` (subscription login, no API key) and the weekly review
 - `backfill` - Hyperliquid history through the shared request budget; never publishes
 - `setups run` - log and grade pre-registered setup alerts
@@ -42,12 +42,26 @@ The old Streamlit app (v1) was retired on 2026-12-08 and lives only in the git t
 
 ## Wallets (Hyperliquid only)
 
-The priority. Kept deliberately simple (`src/cdash/wallets/rank.py`):
+The priority. Kept deliberately simple (`src/cdash/wallets/rank.py`, `screen.py`):
 - Segment from the stream: `hl:COIN` is crypto, `hl:dex:COIN` (HIP-3) is equity and macro.
-- Vaults and market makers (turnover or trades-per-day ceilings) are excluded; the rest are
-  ranked by leaderboard 30-day PnL within each segment. Top 30 per segment, plus pinned
-  wallets, are followed: positions and fills every tick, prints rebuilt from raw fills.
-- Flow (`aggregate.stream_flow`) is net buying and selling by the top 100 ranked wallets per market.
+- Vaults and market makers (turnover or stream-fills ceilings) are excluded first.
+- Screen: daily, the top 80 per segment by 30-day PnL (cached bots skipped) get one
+  `userFillsByTime` page (7 days, fills merged by time; cached 3 days). A full page gets a
+  second, 24h page for the rate (HL keeps only the latest 10,000 fills). It measures orders
+  per active day (distinct order ids, a TWAP counts once; stream "trades" are fills and
+  overstate activity), taker share, and win rate, profit factor and average win/loss on
+  closing orders net of fees.
+- Style: bot (> 300 orders/day, listed separately, never followed), active (30-300), swing.
+- Ranked and followed: swing/active, all-time PnL > 0, >= 10 closing orders in 7 days,
+  ordered by 30-day PnL. Equity and macro also needs >= 20% of 7-day stream volume in
+  HIP-3 or >= $250k there. Top 30 per segment, plus pinned wallets, are followed. Followed
+  wallets get a cached (30-day) `userRole` check: vaults are excluded, sub-accounts show
+  their master. Unranked wallets carry `screen_note` saying why.
+- Flow (`aggregate.stream_flow`) is net buying and selling by the top 100 ranked wallets per market;
+  the Flow page also rolls followed-wallet prints of the last 4h into one row per wallet,
+  market and side, with the wallet's PnL on that position now.
+- Consensus shows the dominant side's size-weighted entry and PnL (+ = in profit); 1h/24h
+  changes treat a wallet observed then with no position as zero.
 - The Quality scorer (`wallets/score.py`, control cohorts, S7) is parked. Do not revive
   it, or add other venues, unless asked.
 

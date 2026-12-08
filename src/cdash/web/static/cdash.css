@@ -38,5 +38,12 @@ details.prov p { margin: 4px 0 0; max-width: 110ch; }
 .brief table { width: auto; margin: 8px 0; font-variant-numeric: tabular-nums; }
 .brief th, .brief td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--rule); }
 .brief code { font-size: 12px; }
+.brief-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.brief-card { display: block; border: 1px solid var(--control); border-radius: var(--radius-card); padding: 12px 14px; background: var(--raised); min-width: 0; }
+.brief-card h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.brief-card.lead { grid-column: 1 / -1; border-left: 3px solid var(--accent); }
+.brief-card.lead .brief { font-size: 15px; line-height: 23px; max-width: none; }
+.brief-card .brief { overflow-x: auto; }
+.brief-headline { font-weight: 600; }
 .brief-more { margin-top: 10px; }
 .brief-more > summary { cursor: pointer; color: var(--accent, var(--text)); font-weight: 600; }

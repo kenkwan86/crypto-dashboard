@@ -29,6 +29,19 @@ LIMITATIONS = ('Descriptive only, not a sizing rule. Prior-history quintiles nee
 BUCKET = """CASE WHEN asset_class = 'crypto' THEN
     CASE WHEN base IN ('BTC','ETH','SOL','HYPE') THEN 'crypto majors' ELSE 'crypto alts' END
     ELSE coalesce(asset_class, 'unclassified') END"""
+HL_SOURCES = ('hyperliquid', 'hyperliquid:metaAndAssetCtxs', 'v1:hl_snapshots')
+SOURCE_FAMILY = ("CASE WHEN source IN ('hyperliquid', 'hyperliquid:metaAndAssetCtxs', 'v1:hl_snapshots') "
+                 "THEN 'hyperliquid' ELSE source END")
+
+
+def source_family(source):
+    """Sources that publish the same observation under different names (the HL v2 cutover)."""
+    return 'hyperliquid' if source in HL_SOURCES else source
+
+
+MATCHED_SHARE = 0.8
+MOVER_MIN_OI = 1_000_000  # movers and OI leaderboards ignore smaller markets
+FLUSH_MIN_USD = 50_000  # flush lists ignore hours with less liquidated (display only)  # leverage map: minimum share of OI with a prior observation
 HISTORY = ('wallet_rankings', 'rank_persistence', 'crypto_cross_section', 'regime', 'regime_returns', 'liquidations_daily',
            'flush_events', 'flush_after_effects', 'top_flush_now', 'oi_history_hourly', 'funding_history_hourly',
            'options_metrics', 'lab_regime_buckets', 'market_detail_series')
@@ -230,13 +243,19 @@ def build(conn, paths, now, run_id, stages, *, history=False):
     latest['funding_per_hour'] = latest.funding_rate / latest.funding_interval_h.where(latest.funding_interval_h > 0)
     latest['mark_oracle_premium'] = latest.mark_px / latest.oracle_px.where(latest.oracle_px > 0) - 1
     latest['funding_annualised'] = latest.funding_per_hour * 24 * 365
+    if 'prev_day_px' in latest:
+        latest['price_change_24h'] = latest.mark_px / latest.prev_day_px.where(latest.prev_day_px > 0) - 1
     latest['funding_baseline'] = latest.venue.eq('hl') & ~latest.dex.fillna('main').isin(['', 'main']) & np.isclose(latest.funding_per_hour, 0.00000625, rtol=0, atol=1e-12)
     for label, hours in [('1h', 1), ('24h', 24), ('7d', 168)]:
-        prior = conn.execute('''SELECT instrument_id, source, oi_usd, funding_rate / nullif(funding_interval_h, 0) AS funding
-            FROM market_snapshots WHERE ts <= ? AND ts > ?
-            QUALIFY row_number() OVER (PARTITION BY instrument_id, source ORDER BY ts DESC)=1''',
+        # Changes compare like with like (same source family). The Hyperliquid feed's source
+        # name changed at the v2 cutover; those names are one family, so changes span it.
+        prior = conn.execute(f'''SELECT instrument_id, {SOURCE_FAMILY} AS family, oi_usd,
+                funding_rate / nullif(funding_interval_h, 0) AS funding
+            FROM market_snapshots WHERE ts <= ? AND ts > ? AND oi_usd IS NOT NULL
+            QUALIFY row_number() OVER (PARTITION BY instrument_id, {SOURCE_FAMILY} ORDER BY ts DESC)=1''',
             [now - pd.Timedelta(hours=hours), now - pd.Timedelta(hours=hours+1)]).df()
-        aligned = latest[['instrument_id', 'source']].merge(prior, how='left', on=['instrument_id', 'source'])
+        families = latest[['instrument_id']].assign(family=latest.source.map(source_family))
+        aligned = families.merge(prior, how='left', on=['instrument_id', 'family'])
         latest[f'oi_change_{label}'] = latest.oi_usd / aligned.oi_usd.where(aligned.oi_usd > 0) - 1
         latest[f'oi_delta_{label}'] = latest.oi_usd - aligned.oi_usd
         latest[f'funding_change_{label}'] = latest.funding_per_hour - aligned.funding
@@ -269,10 +288,14 @@ def build(conn, paths, now, run_id, stages, *, history=False):
             level = cohort.oi_usd.sum(min_count=1)
             row[f'{prefix}_oi_usd'] = level
             for label in ('1h', '24h', '7d'):
-                delta = cohort[f'oi_delta_{label}']
+                # Markets present at both times; a newly listed or missed market no longer blanks
+                # the whole asset class. Published only when the matched set is >= 80% of OI.
+                matched = cohort[cohort[f'oi_delta_{label}'].notna()]
+                now_oi, delta = matched.oi_usd.sum(), matched[f'oi_delta_{label}'].sum()
+                covered = now_oi / level if level else np.nan
                 row[f'{prefix}_oi_change_{label}'] = (
-                    delta.sum() / (level - delta.sum())
-                    if len(cohort) and delta.notna().all() and level != delta.sum() else np.nan)
+                    delta / (now_oi - delta) if len(matched) and covered >= MATCHED_SHARE
+                    and now_oi != delta else np.nan)
         leverage.append(row)
     add('leverage_map', pd.DataFrame(leverage, columns=[
         'bucket', 'hl_oi_usd', 'reference_oi_usd', 'markets', 'source', 'observed_at',
@@ -281,9 +304,12 @@ def build(conn, paths, now, run_id, stages, *, history=False):
     for metric in ('oi', 'funding'):
         for period in ('1h', '24h'):
             column = f'{metric}_change_{period}'
+            # Native venues only (the Coinalyze aggregate double-counts them), and markets big
+            # enough to matter.
             valid = latest.dropna(subset=[column])
+            valid = valid.loc[~valid.instrument_id.str.startswith('coinalyze:') & valid.oi_usd.ge(MOVER_MIN_OI)]
             if metric == 'funding':
-                valid = valid.loc[~valid.funding_stale & ~valid.instrument_id.str.startswith('coinalyze:')]
+                valid = valid.loc[~valid.funding_stale]
             for direction, selected in [('up', valid[valid[column] > 0].nlargest(10, column)),
                                         ('down', valid[valid[column] < 0].nsmallest(10, column))]:
                 movers.extend(dict(instrument_id=r.instrument_id, metric=metric, period=period,
@@ -348,7 +374,9 @@ def _history(conn, now, add, notes):
         save('lab_regime_buckets', buckets, 'v1 Research: regime_returns.bucket_table / Binance daily candles')
         save('liquidations_daily', liquidations.daily_liquidations(), 'Coinalyze: hourly sum with >=20 observations, otherwise daily fallback')
         panel = flush.flush_panel()
-        save('flush_events', flush.flush_events(panel, now=now), 'Coinalyze / continuous OI source / Binance candles')
+        events = flush.flush_events(panel, now=now)
+        save('flush_events', events[events.usd.ge(FLUSH_MIN_USD)] if 'usd' in events else events,
+             'Coinalyze / continuous OI source / Binance candles')
         effects = flush.falsifier(panel)
         rows = [dict(sample=sample, **effects[sample],
                      **{key: effects.get(key) for key in ('threshold', 'forward_hours', 'start', 'end')})
@@ -356,6 +384,8 @@ def _history(conn, now, add, notes):
         save('flush_after_effects', pd.DataFrame(rows), 'Coinalyze / fixed OI source / Binance hourly closes; v1 flush.falsifier')
         tops = flush.top_flush_now(panel, now=now)
         top = pd.concat([value.assign(window=key) for key, value in tops.items()], ignore_index=True) if tops else pd.DataFrame()
+        if 'usd' in top:
+            top = top[top.usd.ge(FLUSH_MIN_USD)]
         save('top_flush_now', top, 'Coinalyze / continuous OI source / Binance candles')
         options = []
         for component, factory in [('term_structure', options_metrics.latest_term_structure),

@@ -19,9 +19,10 @@ def build(conn, paths, now):
     for key in ('pnl', 'win_rate', 'profit_factor', 'max_drawdown', 'sharpe', 'trips_closed',
                 'coverage_note', 'mark_as_of',
                 # Simple ranking (wallets/rank.py): leaderboard and stream metrics.
-                'account_value', 'roi_30d', 'pnl_7d', 'pnl_1d', 'volume_30d', 'turnover',
+                'account_value', 'roi_30d', 'pnl_7d', 'pnl_1d', 'pnl_all', 'volume_30d', 'turnover',
                 'trades_per_day', 'equity_share', 'segment_notional_7d', 'top_markets',
-                'last_trade_ts'):
+                'last_trade_ts', 'orders_per_day', 'taker_share', 'markets_7d', 'closes_7d', 'style',
+                'avg_win', 'avg_loss', 'screen_note', 'screened_at', 'capped', 'role', 'master'):
         scores[key] = scores.metrics.map(lambda value, key=key: json.loads(value or '{}').get(key))
     members = set(scores.loc[scores.followed.fillna(False) | scores.pinned |
                             (scores.quality_rank <= 100) | (scores.tradytics_rank <= 100), 'address']) | pins

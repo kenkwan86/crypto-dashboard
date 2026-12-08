@@ -399,3 +399,17 @@ def test_listing_retirement_boundary_preserves_detail():
     assert '1 delisted or inactive over 7 days' in notes['latest_snapshots.freshness']
     assert artifacts['leverage_map'].content.empty
     assert artifacts['movers'].content.empty
+
+
+def test_hyperliquid_source_rename_keeps_oi_changes():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        seed(conn)
+        conn.execute("UPDATE market_snapshots SET source='v1:hl_snapshots' WHERE ts < ? AND instrument_id LIKE 'hl:%'", [NOW])
+        conn.execute("UPDATE market_snapshots SET source='hyperliquid:metaAndAssetCtxs' WHERE ts = ? AND instrument_id LIKE 'hl:%'", [NOW])
+        artifacts, _ = build(conn, paths, NOW, 'test', {})
+    latest = artifacts['latest_snapshots'].content
+    hl = latest[latest.instrument_id.str.startswith('hl:')]
+    assert len(hl) and hl.oi_change_1h.notna().any()

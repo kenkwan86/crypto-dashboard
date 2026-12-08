@@ -1,6 +1,7 @@
 """Wallet presentation reads only the captured generation and personal app state."""
 import json
 
+import numpy as np
 import pandas as pd
 
 from cdash.store import app_db
@@ -13,7 +14,8 @@ PRINT_COLUMNS = [('address', 'Wallet'), ('instrument', 'Market'), ('side', 'Side
 CONSENSUS_COLUMNS = [('instrument_id', 'Market'), ('net_notional_usd', 'Net notional (USD)'),
                      ('long_wallets', 'Long wallets'), ('short_wallets', 'Short wallets'),
                      ('change_1h', 'Change 1h'), ('change_24h', 'Change 24h'),
-                     ('average_entry', 'Avg entry'), ('mark', 'Mark'), ('entry_vs_mark', 'Entry vs mark')]
+                     ('side', 'Net side'), ('average_entry', 'Net-side avg entry'), ('mark', 'Mark'),
+                     ('side_pnl_pct', 'Net side PnL')]
 BAND_COLUMNS = [('instrument_id', 'Market'), ('band_lower_pct', 'From % of mark'),
                 ('band_upper_pct', 'To % of mark'), ('notional_usd', 'Notional (USD)'), ('wallets', 'Wallets')]
 FLOW_COLUMNS = [('instrument', 'Market'), ('bought_usd', 'Bought (USD)'), ('sold_usd', 'Sold (USD)'),
@@ -73,22 +75,117 @@ def table(snapshot, artifact, title, *, data=None, columns=None, note=''):
     return result
 
 
-def positioning(snapshot, instrument=None):
+ACTION_HOURS = 4
+ACTION_COLUMNS = [('address', 'Wallet'), ('style', 'Style'), ('instrument', 'Market'), ('side', 'Side'),
+                  ('labels', 'What'), ('notional_usd', 'Notional (USD)'), ('vwap', 'Avg price'),
+                  ('position_pnl_pct', 'Position PnL now'), ('prints', 'Prints'),
+                  ('first_fill_ts', 'First fill'), ('last_fill_ts', 'Last fill')]
+
+
+def wallet_actions(snapshot, prints, now, hours=ACTION_HOURS):
+    """Followed-wallet prints over the last `hours`, rolled up per wallet, market and side: one
+    row per decision instead of one per order slice."""
+    columns = [c for c, _ in ACTION_COLUMNS]
+    if prints.empty or not {'address', 'instrument', 'side', 'notional_usd', 'last_fill_ts'} <= set(prints):
+        return pd.DataFrame(columns=columns)
+    recent = prints[pd.to_datetime(prints.last_fill_ts, utc=True) > pd.Timestamp(now) - pd.Timedelta(hours=hours)]
+    if recent.empty:
+        return pd.DataFrame(columns=columns)
+    size = recent['size'].abs() if 'size' in recent else pd.Series(np.nan, index=recent.index)
+    price = recent['avg_px'] if 'avg_px' in recent else pd.Series(np.nan, index=recent.index)
+    recent = recent.assign(value=price * size, qty=size,
+                           first=recent['first_fill_ts'] if 'first_fill_ts' in recent else recent.last_fill_ts,
+                           label=recent['label'] if 'label' in recent else None,
+                           source=recent['source'] if 'source' in recent else None,
+                           as_of=recent['as_of'] if 'as_of' in recent else None)
+    order = ['open', 'add', 'trim', 'close', 'flip']
+    actions = recent.groupby(['address', 'instrument', 'side'], as_index=False).agg(
+        notional_usd=('notional_usd', 'sum'), value=('value', 'sum'), qty=('qty', 'sum'),
+        prints=('notional_usd', 'size'), first_fill_ts=('first', 'min'), last_fill_ts=('last_fill_ts', 'max'),
+        labels=('label', lambda x: ', '.join(sorted(set(x.dropna()), key=lambda v: order.index(v) if v in order else 9))),
+        source=('source', 'first'), as_of=('as_of', 'first'))
+    actions['vwap'] = actions.value / actions.qty.where(actions.qty > 0)
+    # Is the wallet adding to a winner or averaging into a loser? Its open position now says.
+    positions = open_positions(snapshot)
+    if {'address', 'instrument', 'pnl_pct'} <= set(positions):
+        actions = actions.merge(positions[['address', 'instrument', 'pnl_pct']].rename(
+            columns={'pnl_pct': 'position_pnl_pct'}), on=['address', 'instrument'], how='left')
+    ranks = frame(snapshot, 'wallet_rankings')
+    if {'address', 'style', 'tradytics_rank'} <= set(ranks):
+        styles = ranks.sort_values('tradytics_rank').drop_duplicates('address')[['address', 'style']]
+        actions = actions.merge(styles, on='address', how='left')
+    return actions.sort_values('notional_usd', ascending=False).drop(columns=['value', 'qty'])
+
+
+def hip3(instrument):
+    """HIP-3 markets are hl:<dex>:<coin>; main-dex crypto is hl:<coin>."""
+    return isinstance(instrument, str) and instrument.count(':') == 2
+
+
+def positioning(snapshot, instrument=None, *, equity_only=False, only=None):
     result = []
     for name, title, columns in [('consensus', 'Followed-wallet consensus', CONSENSUS_COLUMNS),
                                  ('prints_feed', 'Recent followed-wallet prints', PRINT_COLUMNS),
                                  ('liquidation_bands', 'Whale liquidation clusters', BAND_COLUMNS)]:
+        if only and name not in only:
+            continue
         data = frame(snapshot, name)
+        key = 'instrument' if 'instrument' in data else 'instrument_id'
         if instrument:
-            data = select(data, 'instrument' if 'instrument' in data else 'instrument_id', instrument)
+            data = select(data, key, instrument)
+        elif equity_only and key in data:
+            data = data[data[key].map(hip3)]
         if 'last_fill_ts' in data:
             data = data.sort_values('last_fill_ts', ascending=False)
         if 'net_notional_usd' in data:
             data = data.assign(order=data.net_notional_usd.abs()).sort_values('order', ascending=False)
-        result.append(table(snapshot, name, title, data=data, columns=columns,
+        result.append(table(snapshot, name, title + (' — equity and macro' if equity_only else ''),
+            data=data, columns=columns,
             note='Observed public wallet data; not a trading signal. Stale positions remain visible. '
                  'Liquidation clusters cover followed and top wallets within 10% of the observed mark.'))
     return result
+
+
+MARKET_WALLET_COLUMNS = [('address', 'Wallet'), ('style', 'Style'), ('rank', 'Rank'), ('side', 'Side'),
+                         ('notional_usd', 'Notional (USD)'), ('entry', 'Entry'),
+                         ('unrealized_pnl', 'Unrealised PnL'), ('pnl_pct', 'PnL on position'),
+                         ('leverage', 'Leverage'), ('liquidation_price', 'Liquidation price'),
+                         ('liq_distance', 'Liquidation vs mark'), ('ts', 'Observed')]
+
+
+def open_positions(snapshot):
+    """Every followed wallet's open positions from the published profiles, with PnL on position."""
+    rows = []
+    for profile in frame(snapshot, 'wallet_profiles').to_dict('records'):
+        for position in json.loads(profile.get('positions') or '[]'):
+            if position.get('size'):
+                rows.append({**position, 'address': profile['address']})
+    data = pd.DataFrame(rows)
+    if not data.empty and {'unrealized_pnl', 'notional_usd'} <= set(data):
+        notional = data.notional_usd.abs()
+        data['pnl_pct'] = data.unrealized_pnl / notional.where(notional > 0)
+    return data
+
+
+def market_wallets(snapshot, instrument, mark=None):
+    """Who makes up the consensus in one market: each followed wallet's open position."""
+    data = open_positions(snapshot)
+    data = data[data.instrument.eq(instrument)].copy() if 'instrument' in data else data
+    if not data.empty:
+        ranks = frame(snapshot, 'wallet_rankings')
+        if {'address', 'style', 'tradytics_rank'} <= set(ranks):
+            best = ranks.sort_values('tradytics_rank').drop_duplicates('address')
+            data = data.merge(best[['address', 'style', 'tradytics_rank']].rename(
+                columns={'tradytics_rank': 'rank'}), on='address', how='left')
+        data['side'] = np.where(data['size'] > 0, 'long', 'short')
+        notional = data.notional_usd.abs()
+        if mark:
+            data['liq_distance'] = data.liquidation_price / mark - 1
+        data = data.assign(order=notional).sort_values('order', ascending=False).drop(columns='order')
+    return table(snapshot, 'wallet_profiles', 'Followed wallets in this market', data=data,
+                 columns=MARKET_WALLET_COLUMNS,
+                 note='Each followed wallet\'s open position here, largest first. PnL on position is unrealised '
+                      'PnL over notional. Liquidation vs mark is how far price must move to liquidate it.')
 
 
 def home(snapshot):
@@ -120,20 +217,37 @@ def build(snapshot, route, *, now, address=None, filters=None):
         for segment in ('crypto', 'equity_macro'):
             heading = 'Crypto' if segment == 'crypto' else 'Equity and macro (HIP-3)'
             data = select(ranks, 'segment', segment)
-            data = data.loc[data.tradytics_rank.notna()].sort_values('tradytics_rank') \
+            traders = data.loc[data.tradytics_rank.notna()].sort_values('tradytics_rank') \
                 if 'tradytics_rank' in data else data
             columns = [(c, t) for c, t in (
-                ('tradytics_rank', 'Rank'), ('address', 'Wallet'), ('account_value', 'Account (USD)'),
-                ('pnl', '30d PnL (USD)'), ('roi_30d', '30d ROI'), ('pnl_7d', '7d PnL (USD)'),
-                ('pnl_1d', '1d PnL (USD)'), ('segment_notional_7d', 'Traded here 7d (USD)'),
-                ('equity_share', 'Equity share'), ('top_markets', 'Top markets'),
-                ('trades_per_day', 'Trades / day'), ('followed', 'Followed'), ('pinned', 'Pinned'))
-                if c in data or c in ('tradytics_rank', 'address')]
-            section = table(snapshot, 'wallet_rankings', heading + ' — top wallets by 30-day PnL',
-                data=data, columns=columns,
-                note='Ranked by Hyperliquid 30-day PnL (all venues). Listed when the wallet traded at least $25k '
-                     'in this segment over 7 days; market makers and vaults excluded. The top 30 are followed '
-                     '(positions and prints every 5 minutes). Past PnL is not a signal.')
+                ('tradytics_rank', 'Rank'), ('address', 'Wallet'), ('style', 'Style'),
+                ('account_value', 'Account (USD)'), ('pnl', '30d PnL (USD)'), ('roi_30d', '30d ROI'),
+                ('pnl_7d', '7d PnL (USD)'), ('pnl_all', 'All-time PnL (USD)'), ('win_rate', 'Win rate 7d'),
+                ('profit_factor', 'Profit factor 7d'), ('avg_win', 'Avg win (USD)'), ('avg_loss', 'Avg loss (USD)'),
+                ('closes_7d', 'Closes 7d'), ('orders_per_day', 'Orders / day'),
+                ('top_markets', 'Top markets'), ('followed', 'Followed'))
+                if c in traders or c in ('tradytics_rank', 'address')]
+            section = table(snapshot, 'wallet_rankings', heading + ' — traders worth following',
+                data=traders, columns=columns,
+                note='Human-paced traders only: screened from each wallet\'s own fills over 7 days, '
+                     'at most 300 orders a day (Swing: up to 30, Active: 30 to 300), positive all-time PnL '
+                     'and at least 10 closing orders. Ranked by Hyperliquid 30-day PnL (all venues); the top 30 '
+                     'are followed (positions and prints every 5 minutes).\n'
+                     'Win rate and profit factor (total won ÷ total lost) are on closing orders, net of fees. '
+                     'Past PnL is not a signal.')
+            section['ranking'] = True
+            sections.append(section)
+            bots = data[data['class'].eq('bot')].sort_values('pnl', ascending=False) \
+                if 'class' in data and 'pnl' in data else data.iloc[:0]
+            bot_columns = [(c, t) for c, t in (
+                ('address', 'Wallet'), ('account_value', 'Account (USD)'), ('pnl', '30d PnL (USD)'),
+                ('roi_30d', '30d ROI'), ('orders_per_day', 'Orders / day'), ('trades_per_day', 'Fills / day'),
+                ('markets_7d', 'Markets 7d'), ('win_rate', 'Win rate 7d'), ('profit_factor', 'Profit factor 7d'),
+                ('top_markets', 'Top markets')) if c in bots or c == 'address']
+            section = table(snapshot, 'wallet_rankings', heading + ' — bots (not followed)',
+                data=bots, columns=bot_columns,
+                note='Profitable wallets placing more than 300 orders a day. Too fast to follow trade by trade; '
+                     'listed for reference.')
             section['ranking'] = True
             sections.append(section)
         return sections, 200
@@ -143,11 +257,18 @@ def build(snapshot, route, *, now, address=None, filters=None):
         if profiles.empty and coverage.empty:
             return [placeholder('Unknown wallet', 'No published profile for this address.')], 404
         names = {'tradytics_rank': 'Rank', 'pnl': '30d PnL', 'segment_notional_7d': 'Traded here 7d (USD)',
-                 'volume_30d': '30d volume', 'last_trade_ts': 'Last trade', 'coverage_note': 'Basis'}
+                 'volume_30d': '30d volume', 'last_trade_ts': 'Last trade', 'coverage_note': 'Basis',
+                 'trades_per_day': 'Fills / day (stream)', 'win_rate': 'Win rate 7d (closing orders)',
+                 'profit_factor': 'Profit factor 7d', 'closes_7d': 'Closing orders 7d',
+                 'markets_7d': 'Markets traded 7d', 'screen_note': 'Why not ranked',
+                 'avg_win': 'Avg win (USD)', 'avg_loss': 'Avg loss (USD)', 'screened_at': 'Screened',
+                 'pnl_all': 'All-time PnL', 'role': 'Hyperliquid role', 'master': 'Master account'}
         summary = [(c, names.get(c, label(c))) for c in (
             'segment', 'tradytics_rank', 'class', 'account_value', 'pnl', 'roi_30d', 'pnl_7d', 'pnl_1d',
-            'volume_30d', 'segment_notional_7d', 'equity_share', 'top_markets', 'trades_per_day',
-            'last_trade_ts', 'followed', 'coverage_note') if c in coverage]
+            'pnl_all', 'volume_30d', 'segment_notional_7d', 'equity_share', 'top_markets', 'style',
+            'screen_note', 'orders_per_day', 'trades_per_day', 'taker_share', 'markets_7d', 'closes_7d',
+            'win_rate', 'profit_factor', 'avg_win', 'avg_loss', 'screened_at', 'role', 'master', 'last_trade_ts',
+            'followed', 'coverage_note') if c in coverage]
         sections = [table(snapshot, 'wallet_rankings', 'Ranking', data=coverage, columns=summary)]
         if profiles.empty:
             return sections, 200
@@ -194,7 +315,12 @@ def build(snapshot, route, *, now, address=None, filters=None):
                 'and seller). Net = bought minus sold. Days before the stream recorded the buy/sell split are left out.')
         if 'last_fill_ts' in data:
             data = data.sort_values('last_fill_ts', ascending=False)
-        return [table(snapshot, 'flow', 'Top-wallet flow by market — today (UTC)', data=today, note=note,
+        actions = wallet_actions(snapshot, data, now)
+        return [table(snapshot, 'prints_feed', f'Followed-wallet actions — last {ACTION_HOURS}h', data=actions,
+                      columns=ACTION_COLUMNS,
+                      note='Each followed wallet\'s prints in the last four hours, combined per market and side '
+                           '(one row per decision, not per order slice). Largest first. Prints under $5k are not shown.'),
+                table(snapshot, 'flow', 'Top-wallet flow by market — today (UTC)', data=today, note=note,
                       columns=FLOW_COLUMNS),
                 table(snapshot, 'flow', 'Top-wallet flow by market — last 7 days', data=week, note=note,
                       columns=FLOW_COLUMNS[:4] + [('days', 'Days')]),

@@ -36,17 +36,21 @@ RULES = """Rules:
 - Do not draw a conclusion from an input older than 24 hours (intraday inputs: older than 2 hours); say so instead.
 - No sizing, leverage or execution advice. Plain English with the specific numbers. Markdown, no preamble."""
 
+DAILY_SECTIONS = ('What changed overnight', 'Live setups', 'Leverage and cascades', 'Off-hours board',
+                  'Regime', 'Wallets', 'What would change this view')
+
 DAILY_SYSTEM = f"""You are a crypto derivatives strategist writing the daily brief for one trader.
-Structure, in this order:
-1. Bottom line: one to three sentences, first.
-2. What changed overnight: open interest, funding and liquidations, with numbers.
-3. Live setups: only setups whose status is passed. If none, write exactly: No setup has passed its test yet. Give open alerts and what would invalidate them.
-4. Leverage map and cascades.
-5. Off-hours board (only when cash is closed and facts exist).
-6. Regime context.
-7. Wallets: the biggest followed-wallet position changes and new entries in the top rankings.
-8. What would change this assessment.
-{RULES}"""
+The dashboard shows each section in its own small box, so be short and scannable.
+Reply with one JSON object and nothing else (no code fence, no preamble):
+{{"bottom_line": "one to three sentences",
+  "sections": [{{"title": "...", "headline": "one sentence, the key point", "points": ["...", "..."]}}]}}
+Sections, in this order, with exactly these titles: {', '.join(DAILY_SECTIONS)}.
+- Each section: a headline of at most 25 words and two to four points of at most 30 words each, with the specific numbers.
+- Live setups: only setups whose status is passed. If none, the headline is exactly: No setup has passed its test yet. Points give open alerts and what would invalidate them.
+- Off-hours board: include only when cash markets are closed and facts exist; otherwise leave the section out.
+- Wallets: the biggest followed-wallet position changes and new entries in the top rankings.
+- Points may use **bold** for the one number that matters; no other markdown.
+{RULES.replace('Markdown, no preamble.', 'Plain text inside the JSON strings.')}"""
 
 WEEKLY_SYSTEM = f"""You are a crypto derivatives strategist writing the Sunday weekly review for one trader.
 Structure, in this order:
@@ -61,6 +65,47 @@ Structure, in this order:
 
 UNITS = {'funding_per_hour': 'fraction per hour (x10000 for bp)', 'oi_usd': 'USD notional',
          'oi_change_24h': 'fraction (0.05 = +5%)', 'net outcome': 'bp net of costs, except S3 (volatility points)'}
+
+
+def structured_brief(text):
+    """The daily brief JSON as a normalised string, or None when the reply is not usable JSON."""
+    raw = (text or '').strip()
+    start, end = raw.find('{'), raw.rfind('}')
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(raw[start:end + 1])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get('bottom_line'), str):
+        return None
+    sections = []
+    for item in data.get('sections') or []:
+        if not isinstance(item, dict) or not str(item.get('title') or '').strip():
+            continue
+        points = [str(point).strip() for point in item.get('points') or [] if str(point).strip()]
+        sections.append(dict(title=str(item['title']).strip(),
+                             headline=str(item.get('headline') or '').strip(), points=points))
+    if not data['bottom_line'].strip() or not sections:
+        return None
+    return json.dumps(dict(bottom_line=data['bottom_line'].strip(), sections=sections), ensure_ascii=False)
+
+
+def brief_markdown(body):
+    """Markdown for the archive file: structured briefs are expanded, markdown passes through."""
+    try:
+        data = json.loads(body)
+    except (TypeError, ValueError):
+        return body
+    if not isinstance(data, dict) or 'sections' not in data:
+        return body
+    lines = ['## Bottom line', '', data['bottom_line']]
+    for section in data['sections']:
+        lines += ['', '## ' + section['title'], '']
+        if section.get('headline'):
+            lines += [section['headline'], '']
+        lines += ['- ' + point for point in section.get('points', [])]
+    return '\n'.join(lines)
 
 
 class BriefError(Exception):
@@ -84,7 +129,9 @@ class Bundle:
     def gap(self, text):
         self.gaps.append(text)
 
-    def table(self, artifact, fact_id, title, *, limit=15, pick=None):
+    def table(self, artifact, fact_id, title, *, limit=15, pick=None, period=None):
+        """One fact from an artifact. `period` dates rows by the end of the period they cover
+        (a daily row stamped 00:00 covers the whole day), so ages are not overstated."""
         frame = self.snapshot.table(artifact)
         notes = self.snapshot.manifest.get('notes', {})
         if frame is None or frame.empty:
@@ -96,6 +143,8 @@ class Bundle:
         frame = frame.drop(columns=[c for c in DROP if c in frame]).head(limit)
         column = next((c for c in TIME_COLUMNS if c in frame), None)
         as_of = pd.to_datetime(frame[column], utc=True).max() if column else None
+        if as_of is not None and period is not None and not pd.isna(as_of):
+            as_of = min(as_of + period, self.now)
         sources = sorted(frame['source'].dropna().astype(str).unique())[:5] if 'source' in frame else []
         self.add(fact_id, title, as_of, ', '.join(sources) or f'serving artifact {artifact}',
                  json.loads(frame.to_json(orient='records', date_format='iso')))
@@ -105,6 +154,16 @@ class Bundle:
                       'generation_id': self.snapshot.generation_id,
                       'generation_as_of': self.snapshot.as_of, 'facts': self.facts,
                       'gaps': self.gaps, 'units': UNITS})
+
+
+def _latest_options(frame):
+    """The newest observation of each options component per currency (every expiry for the
+    term structure and 25-delta skew; one row each for DVOL and the vol spread)."""
+    if not {'ts', 'component', 'currency'} <= set(frame):
+        return frame
+    newest = frame.groupby(['component', 'currency']).ts.transform('max')
+    keep = frame[frame.ts.eq(newest)]
+    return keep.dropna(axis=1, how='all').sort_values(['component', 'currency'])
 
 
 def _largest(column, n=15):
@@ -122,20 +181,25 @@ def serving_facts(bundle):
     bundle.table('top_flush_now', 'flush_now', 'Current flush observations', limit=10)
     bundle.table('offhours_board', 'offhours', 'Off-hours move board', limit=15,
                  pick=_largest('move_since_cash_close'))
-    bundle.table('regime', 'regime', 'Regime score and components', limit=3,
-                 pick=lambda f: f.sort_values('ts', ascending=False) if 'ts' in f else f)
-    bundle.table('options_metrics', 'options', 'Options context (DVOL, skew, term structure)', limit=12,
-                 pick=lambda f: f.sort_values('ts', ascending=False) if 'ts' in f else f)
+    bundle.table('regime', 'regime', 'Regime score and components (daily; as_of is the end of the day)',
+                 limit=3, pick=lambda f: f.sort_values('ts', ascending=False) if 'ts' in f else f,
+                 period=pd.Timedelta(days=1))
+    bundle.table('options_metrics', 'options', 'Options context (DVOL, skew, term structure)', limit=48,
+                 pick=_latest_options)
     bundle.table('consensus', 'wallet_consensus', 'Followed-wallet consensus', limit=15)
     bundle.table('prints_feed', 'wallet_prints', 'Newest followed-wallet prints', limit=15)
-    bundle.table('wallet_rankings', 'wallet_rankings', 'Top wallet rankings (new entries are those not in last week\'s top)',
-                 limit=20, pick=lambda f: f.sort_values('quality_rank') if 'quality_rank' in f else f)
+    bundle.table('wallet_rankings', 'wallet_rankings', 'Top ranked human-paced wallets by segment (30-day PnL)',
+                 limit=20, pick=lambda f: f[f.tradytics_rank.notna()].sort_values(['tradytics_rank', 'segment'])
+                 if 'tradytics_rank' in f else f)
     state = snap.json('setups_state')
     if state is None:
         bundle.gap('Setups: setups_state is not in the serving generation')
     else:
+        from cdash.web.setups import direction_label
         slim = [{'id': s['id'], 'name': s['name'], 'status': s['status'], 'horizon': s['horizon'],
-                 'open_alerts': s['open_alerts'], 'records': s['records']} for s in state['setups']]
+                 'open_alerts': [{**a, 'direction': direction_label(s['id'], a.get('direction'))}
+                                 for a in s['open_alerts']],
+                 'records': s['records']} for s in state['setups']]
         bundle.add('setups', 'Setup status, open alerts and live records', state['as_of'], state['source'], slim)
         bundle.gaps.extend(state.get('gaps', []))
     health = snap.json('health')
@@ -168,11 +232,10 @@ def weekly_bundle(paths, now, *, universe_status=None):
     now = utc(now)
     since = now - pd.Timedelta('7D')
     bundle = Bundle('weekly', now, snap)
-    for artifact, fact_id, title, limit in (('leverage_map', 'leverage_map', 'Open interest by asset class', 12),
-                                            ('regime', 'regime', 'Regime score and components', 5),
-                                            ('options_metrics', 'options', 'Options context', 12)):
-        bundle.table(artifact, fact_id, title, limit=limit,
-                     pick=(lambda f: f.sort_values('ts', ascending=False)) if artifact != 'leverage_map' else None)
+    bundle.table('leverage_map', 'leverage_map', 'Open interest by asset class', limit=12)
+    bundle.table('regime', 'regime', 'Regime score and components (daily; as_of is the end of the day)', limit=7,
+                 pick=lambda f: f.sort_values('ts', ascending=False) if 'ts' in f else f, period=pd.Timedelta(days=1))
+    bundle.table('options_metrics', 'options', 'Options context', limit=48, pick=_latest_options)
     if universe_status not in (None, 0, 3):
         bundle.gap(f'Universe rebuild did not complete ({universe_status}); universe changes may be incomplete.')
     _setup_week(bundle, paths, now, since)
@@ -307,7 +370,8 @@ def store(paths, kind, now, bundle, status, body, model, reason):
         paths.briefs.mkdir(parents=True, exist_ok=True)
         target = paths.briefs / f'{now:%Y-%m-%d}-{kind}.md'
         target.write_text(f'# {kind.title()} brief {now:%Y-%m-%d}\n\nAs of {as_of} · generation '
-                          f"{(bundle or {}).get('generation_id')} · model {model}\n\n{body}\n", encoding='utf-8')
+                          f"{(bundle or {}).get('generation_id')} · model {model}\n\n{brief_markdown(body)}\n",
+                          encoding='utf-8')
     return brief_id
 
 
@@ -322,6 +386,9 @@ def generate(paths, kind, now, make_bundle, system, *, model=None) -> int:
         prompt = (f"{system}\n\nWrite the {kind} brief from this facts bundle (JSON):\n\n"
                   + json.dumps(bundle, default=str, allow_nan=False))
         body = ask_claude(prompt, model)
+        if kind == 'daily':
+            # Structured replies render as boxes; anything else is kept as markdown.
+            body = structured_brief(body) or body
     except BriefError as error:
         reason = str(error)
     except Exception as error:

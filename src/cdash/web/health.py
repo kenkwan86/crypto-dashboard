@@ -5,6 +5,9 @@ PROVIDERS = ('Hyperliquid', 'Binance', 'Bybit', 'Coinalyze', 'Deribit', 'HUD clo
              'Daily jobs')
 
 
+WALLET_REQUESTS = 'Wallet requests (per wallet)'
+
+
 def provider(name):
     name = name.lower()
     if name in {'universe', 'rank'}:
@@ -22,8 +25,10 @@ def summaries(sources, now):
     groups = {label: [] for label in PROVIDERS}
     for item in sources:
         name = item['source'].lower()
-        # Per-wallet request errors belong on Data health; the chip tracks the stream and follow job.
+        # Per-wallet request errors are listed on Data health, but they do not colour a chip:
+        # the Wallet stream chip tracks the stream and the follow job.
         if name.startswith(('wallet-position:', 'wallet-fills:', 'wallet-follow:')):
+            groups.setdefault(WALLET_REQUESTS, []).append(item)
             continue
         if name == 'budget':  # request-weight accounting, not a data source
             continue
@@ -31,6 +36,8 @@ def summaries(sources, now):
             groups.setdefault(provider(item['source']), []).append(item)
     chips = []
     for label in groups:
+        if label == WALLET_REQUESTS:
+            continue
         current = groups[label]
         statuses, good = [], []
         for item in current:

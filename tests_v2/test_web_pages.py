@@ -26,7 +26,7 @@ ROUTES = {
     '/leverage': ['OI by asset class', 'OI over time — Venue', 'OI up / price flat',
                   'Build leaderboard', 'Unwind leaderboard', 'Whale liquidation clusters'],
     '/liquidations': ['Daily liquidations', 'Flush events', 'Flush after-effects', 'not independent'],
-    '/regime': ['Regime score and components', 'descriptive only', 'DVOL', 'Term structure', 'RR25', 'Vol spread'],
+    '/regime': ['Regime score and components', 'descriptive only', 'DVOL', 'Term structure and 25-delta skew', 'Vol spread'],
     '/lab': ['Forward returns by regime bucket', 'survivorship bias', 'availability timestamps'],
 }
 
@@ -119,7 +119,8 @@ def test_brief_is_read_only_and_cutoff_bound():
         ])
     before = paths.app_db.read_bytes()
     result = daily_brief(paths, pd.Timestamp(NOW))
-    assert 'safe escaped body' in str(result['html']) and 'future brief' not in str(result['html'])
+    html = ' '.join(str(card['html']) for card in result['cards'])
+    assert 'safe escaped body' in html and 'future brief' not in html and '<script>' not in html
     populated()
     with client_for(create_app()) as client:
         text = client.get('/').text

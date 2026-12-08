@@ -76,9 +76,15 @@ def fetch_closes(now, *, root=HUD_ROOT, mapping_path=MAPPING, config=None):
                                  source=f"hud:{layout}:{symbol}:{item['source']}",
                                  hud_generation_id=generation))
         result.add('cash_reference', rows)
-        result.errors['hud:coverage'] = dict(
-            severity='warning', message=f'HUD layout: {layout}; no cash overlay: '
-            + ', '.join(sorted(underlyings - covered)))
+        # Only US cash-session underlyings can have a cash close; crypto, FX and other markets
+        # never do, so they are not coverage gaps.
+        nyse = {c.underlying for c in config.instruments.values()
+                if c.underlying and c.session_calendar == 'NYSE'}
+        gaps = sorted(nyse - covered)
+        if gaps:
+            result.errors['hud:coverage'] = dict(
+                severity='warning', message=f'HUD layout: {layout}; no cash close for {len(gaps)} NYSE '
+                f'underlyings: ' + ', '.join(gaps))
         if not rows:
             result.fail('hud:closes', ValueError())
     except Exception as error:

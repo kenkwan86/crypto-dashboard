@@ -126,8 +126,9 @@ def test_aggregate_math_bands_flow_and_control_events():
         assert c.net_notional_usd == 100
         assert (c.long_wallets, c.short_wallets) == (1, 1)
         assert c.change_1h == 50 and c.change_24h == 75
-        assert c.average_entry == 90
-        assert c.entry_vs_mark == pytest.approx(-.1)
+        # Dominant (long) side only: wallet a long 2 @ 80; mark 100 -> longs +25%.
+        assert c.side == 'long' and c.average_entry == 80
+        assert c.side_pnl_pct == pytest.approx(.25)
         assert out['liquidation_bands'].notional_usd.sum() == 300
         assert len(out['prints_feed']) == 2
         assert out['consensus_events'].cohort.tolist() == ['followed']
@@ -373,3 +374,19 @@ def test_consensus_change_withholds_partial_historical_coverage():
         assert consensus.net_notional_usd == 200
         assert pd.isna(consensus.change_1h)
         assert pd.isna(consensus.change_24h)
+
+
+def test_consensus_change_counts_a_new_entry_from_zero():
+    paths = setup()
+    with market.write_session(paths, 'test') as conn:
+        conn.execute('DELETE FROM wallet_positions')
+        # a held ETH an hour ago (so it was observed) and opens BTC now: the BTC change is -500.
+        conn.execute("""INSERT INTO wallet_positions(ts,address,instrument,size,notional_usd,entry)
+            VALUES (?,'a','hl:ETH',1,100,100)""", [NOW - pd.Timedelta(hours=1)])
+        conn.execute("""INSERT INTO wallet_positions(ts,address,instrument,size,notional_usd,entry)
+            VALUES (?,'a','hl:BTC',-5,-500,110)""", [NOW])
+        conn.execute("INSERT INTO market_snapshots(instrument_id,ts,mark_px) VALUES ('hl:BTC',?,100)", [NOW])
+        out = aggregate.build(conn, NOW, config=dict(min_wallets=2, notional_usd=10000))
+    c = out['consensus'].set_index('instrument_id').loc['hl:BTC']
+    assert c.change_1h == -500 and pd.isna(c.change_24h)  # not observed 24h ago: unknown
+    assert c.side == 'short' and c.side_pnl_pct == pytest.approx(1 - 100 / 110)  # short from 110, mark 100

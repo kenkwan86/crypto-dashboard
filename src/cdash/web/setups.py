@@ -71,12 +71,25 @@ def live_panel(snapshot):
         alerts = e['open_alerts'] or [{}]
         for a in alerts:
             rows.append({**base, 'instrument_id': a.get('instrument_id'), 'ts': a.get('ts'),
-                         'direction': {1: 'long', -1: 'short'}.get(a.get('direction'))})
+                         'direction': direction_label(e['id'], a.get('direction'))})
     out = panel('Live setups', _source_cols(pd.DataFrame(rows), st), columns, snapshot,
                 empty='No open alerts.')
     out['note'] = ('Hit rate and events are the live record when it has graded alerts, otherwise the '
                    'historical test. A row with no market means no alert is open.')
     return out
+
+
+DIRECTIONS = {
+    'S6': {1: 'short HL / long Binance (carry)', -1: 'long HL / short Binance (carry)'},
+    'S8': {1: 'premium fade (narrowing)', -1: 'premium widening'},
+}
+
+
+def direction_label(setup_id, value):
+    """What an alert's direction means for its setup; most setups are long or short the market."""
+    if value is None or value != value:
+        return None
+    return DIRECTIONS.get(setup_id, {1: 'long', -1: 'short'}).get(int(value), str(value))
 
 
 def setups_sections(snapshot):
@@ -130,6 +143,8 @@ def setups_sections(snapshot):
                          f"{' (current)' if r['current'] else ' (superseded)'}: {r['n']} independent events, "
                          f"hit rate {_pct(r['hit_rate'])}, mean net {_num(r['mean_net'], unit)}.")
         alerts = pd.DataFrame(e['open_alerts'])
+        if len(alerts) and 'direction' in alerts:
+            alerts['direction'] = alerts.direction.map(lambda v, sid=spec.id: direction_label(sid, v))
         alerts = _source_cols(alerts.rename(columns={'entry_price': 'entry'}), st or {}) if len(alerts) else alerts
         sections.append(panel(f'{spec.id} {spec.name}', alerts,
                               [('instrument_id', 'Market'), ('ts', 'Fired'), ('direction', 'Direction'),
@@ -143,7 +158,8 @@ def market_history(snapshot, instrument):
     st = state(snapshot)
     alerts = pd.DataFrame([a for a in (st or {}).get('alerts', []) if a['instrument_id'] == instrument])
     if len(alerts):
-        alerts['direction'] = alerts.direction.map({1: 'long', -1: 'short'})
+        alerts['direction'] = [direction_label(sid, v) for sid, v in zip(alerts.setup, alerts.direction, strict=True)] \
+            if 'setup' in alerts else alerts.direction.map({1: 'long', -1: 'short'})
         alerts = alerts.rename(columns={'return_net': 'net_outcome'})
         alerts = _source_cols(alerts, st)
     cols = [('setup', 'Setup'), ('ts', 'Fired'), ('direction', 'Direction'), ('entry_price', 'Entry price'),

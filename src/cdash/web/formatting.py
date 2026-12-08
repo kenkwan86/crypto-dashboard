@@ -57,7 +57,7 @@ def usd(value):
     return sign + ('$' + number(value) if 0 < value < .01 else f'${value:,.2f}')
 
 
-PRICES = {'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'entry', 'average_entry',
+PRICES = {'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'entry', 'average_entry', 'vwap',
           'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'avg_px', 'price', 'prev_day_px'}
 
 
@@ -75,6 +75,11 @@ def percent(value):
     return missing() if unavailable(value) else f'{value * 100:+.2f}%'
 
 
+def share(value):
+    """An unsigned share of a whole, such as a win rate: 0.75 -> 75%."""
+    return missing() if unavailable(value) else f'{value * 100:.0f}%'
+
+
 def funding_bp(value):
     return missing() if unavailable(value) else f'{value * 10000:+.2f} bp'
 
@@ -84,7 +89,10 @@ def timestamp(value, now):
         return missing('observation time unknown')
     ts = pd.Timestamp(value)
     ts = ts.tz_localize('UTC') if ts.tzinfo is None else ts.tz_convert('UTC')
-    return ts.strftime('%H:%M UTC' if ts.date() == pd.Timestamp(now).date() else '%d %b %H:%M UTC')
+    today = pd.Timestamp(now)
+    if ts.date() == today.date():
+        return ts.strftime('%H:%M UTC')
+    return ts.strftime('%d %b %H:%M UTC' if ts.year == today.year else '%d %b %Y %H:%M UTC')
 
 
 def cell(value, key, now):
@@ -94,11 +102,13 @@ def cell(value, key, now):
         return market(value)
     if key == 'segment' and isinstance(value, str):
         return {'crypto': 'Crypto', 'equity_macro': 'Equity and macro'}.get(value, value)
+    if key in {'style', 'class'} and isinstance(value, str):
+        return {'mm_hft': 'Market maker / HFT'}.get(value, value.capitalize())
     if key in {'bucket', 'venue'} and isinstance(value, str):
         return BUCKET_NAMES.get(value, value.replace('_', ' ').capitalize())
     if key in {'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of', 'context_ts',
                'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end', 'last_trade_ts',
-               'first_fill_ts', 'last_ts', 'first_ts'}:
+               'first_fill_ts', 'last_ts', 'first_ts', 'screened_at', 'entry_ts', 'horizon_end'}:
         return timestamp(value, now)
     if key == 'funding_per_hour' or key.startswith('funding_change_'):
         return funding_bp(value)
@@ -106,14 +116,16 @@ def cell(value, key, now):
         return price(value)
     if key.endswith('_usd') or key in {'usd', 'account_value', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
         'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d', 'segment_notional_7d',
-        'crypto_notional_7d', 'equity_notional_7d'} or key.startswith('oi_delta_'):
+        'crypto_notional_7d', 'equity_notional_7d', 'avg_win', 'avg_loss', 'day_ntl_vlm'} or key.startswith('oi_delta_'):
         return usd(value)
     if 'oi_change_' in key or key in {'funding_annualised', 'mark_oracle_premium', 'premium',
-        'win_rate', 'week_share', 'month_share', 'entry_vs_mark', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
-        'roi_30d', 'equity_share'}:
+        'week_share', 'month_share', 'entry_vs_mark', 'side_pnl_pct', 'pnl_pct', 'position_pnl_pct', 'liq_distance', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
+        'roi_30d'}:
         return percent(value)
+    if key in {'win_rate', 'equity_share', 'taker_share'}:
+        return share(value)
     return number(value)
 
 
-FILTERS = dict(usd=usd, price=price, percent=percent, funding_bp=funding_bp, timestamp=timestamp,
+FILTERS = dict(usd=usd, price=price, percent=percent, share=share, funding_bp=funding_bp, timestamp=timestamp,
                number=number, market=market, missing=missing, format_cell=cell)

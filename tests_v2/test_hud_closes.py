@@ -50,7 +50,7 @@ def test_hud_contract_read_only_upsert_and_coverage(tmp_path, legacy):
     assert {r['hud_generation_id'] for r in rows} == ({None} if legacy else {'chosen'})
     layout = 'legacy-flat' if legacy else 'generation'
     assert all(f'hud:{layout}:' in r['source'] for r in rows)
-    assert 'no cash overlay:' in result.errors['hud:coverage']['message']
+    assert 'no cash close for' in result.errors['hud:coverage']['message']
     assert 'AAPL' in result.errors['hud:coverage']['message']
     with closing(sqlite3.connect(read_only_uri(store), uri=True)) as conn:
         with pytest.raises(sqlite3.OperationalError, match='readonly'):

@@ -111,26 +111,31 @@ def build(conn, now, *, config=None):
         WHERE ts <= ? QUALIFY row_number() OVER (PARTITION BY instrument_id ORDER BY ts DESC)=1''',
                          [now]).df().set_index('instrument_id')
     changes = {}
-    historical_wallets = {}
+    polled = {}
     for hours in (1, 24):
         old = positions_at(conn, now-pd.Timedelta(hours=hours))
         old = old[old.address.isin(followed)]
         changes[hours] = old.groupby('instrument').notional_usd.sum(min_count=1)
-        historical_wallets[hours] = old[old.notional_usd.notna()].groupby('instrument').address.agg(set)
+        # A wallet observed by then with no row in a market held nothing there (closes are
+        # written as explicit zeros); a wallet not yet observed makes the change unknown.
+        polled[hours] = set(old.address)
     consensus = []
     for instrument, group in current.groupby('instrument'):
         total = group.notional_usd.sum(min_count=1)
-        weights = group['size'].abs()
-        valid = group.entry.notna() & (weights > 0)
-        entry = np.average(group.loc[valid, 'entry'], weights=weights[valid]) if valid.any() else None
         mark = marks.loc[instrument, 'mark'] if instrument in marks.index else None
+        # Entry and PnL of the dominant side only: blending longs and shorts means nothing.
+        side = np.sign(total) if total == total and total else 0
+        held = group[(np.sign(group['size']) == side) & group.entry.notna() & (group['size'] != 0)] \
+            if side else group.iloc[:0]
+        entry = np.average(held.entry, weights=held['size'].abs()) if len(held) else None
+        active = set(group.loc[group['size'] != 0, 'address'])
         consensus.append(dict(instrument_id=instrument, net_notional_usd=total,
             long_wallets=group.loc[group['size'] > 0, 'address'].nunique(),
             short_wallets=group.loc[group['size'] < 0, 'address'].nunique(),
-            **{f'change_{hours}h': total-changes[hours].get(instrument, np.nan)
-               if set(group.address) <= historical_wallets[hours].get(instrument, set())
-               else np.nan for hours in (1, 24)}, average_entry=entry,
-            mark=mark, entry_vs_mark=entry/mark-1 if entry and mark else None,
+            **{f'change_{hours}h': total - changes[hours].get(instrument, 0.0)
+               if active <= polled[hours] else np.nan for hours in (1, 24)},
+            side='long' if side > 0 else 'short' if side < 0 else None, average_entry=entry,
+            mark=mark, side_pnl_pct=(mark / entry - 1) * side if entry and mark else None,
             position_as_of=group.ts.min(),
             stale_wallets=group.loc[group.ts < now-pd.Timedelta(minutes=15), 'address'].nunique(),
             mark_as_of=marks.loc[instrument, 'ts']

@@ -211,3 +211,41 @@ def test_cli_commands_exist(monkeypatch):
     assert runner.invoke(cli, ['brief']).exit_code == 1  # no generation: stored failure, nonzero exit
     assert stored()[0]['status'] == 'failed'
     assert 'weekly' in runner.invoke(cli, ['--help']).output
+
+
+STRUCTURED = json.dumps(dict(
+    bottom_line='Leverage is calm and **no setup** has passed.',
+    sections=[dict(title='What changed overnight', headline='OI fell 4%.', points=['Majors <b>down</b> 4.1%.']),
+              dict(title='Wallets', headline='', points=['One wallet sold $1.4M BTC.'])]))
+
+
+def test_structured_daily_brief_is_stored_as_json_and_renders_as_cards(monkeypatch):
+    generation()
+    calls = []
+    monkeypatch.setattr(briefs.subprocess, 'run', fake_claude(calls, out='```json\n' + STRUCTURED + '\n```'))
+    assert briefs.daily(data_paths(), LATER) == 0
+    body = json.loads(stored()[-1]['body'])
+    assert body['bottom_line'].startswith('Leverage is calm') and len(body['sections']) == 2
+    assert '## Wallets' in (data_paths().briefs / '2026-12-07-daily.md').read_text()
+    cards = daily_brief(data_paths(), utc(LATER))['cards']
+    assert [c['title'] for c in cards] == ['Bottom line', 'What changed overnight', 'Wallets']
+    assert cards[0]['lead'] and '<strong>no setup</strong>' in cards[0]['html']
+    assert '&lt;b&gt;' in cards[1]['html']  # model text is never raw HTML
+
+
+def test_markdown_brief_falls_back_to_one_card_per_heading():
+    from cdash.web.pages import brief_cards
+    cards = brief_cards('## Bottom line\nCalm.\n\n## Wallets\n- one\n- two')
+    assert [c['title'] for c in cards] == ['Bottom line', 'Wallets'] and cards[0]['lead']
+    assert briefs.structured_brief('not json at all') is None
+
+
+def test_daily_rows_are_dated_by_the_end_of_their_day():
+    from types import SimpleNamespace
+    frame = pd.DataFrame({'ts': [pd.Timestamp('2026-12-07T00:00Z')], 'regime': [-0.5], 'source': ['x']})
+    snap = SimpleNamespace(table=lambda name: frame, manifest={}, as_of='2026-12-08T07:30:00+00:00')
+    bundle = briefs.Bundle('daily', pd.Timestamp('2026-12-08T07:30Z'), snap)
+    bundle.table('regime', 'regime', 'Regime', period=pd.Timedelta(days=1))
+    bundle.table('regime', 'regime_raw', 'Regime')
+    dated, raw = bundle.facts
+    assert dated['age_hours'] == 7.5 and raw['age_hours'] == 31.5

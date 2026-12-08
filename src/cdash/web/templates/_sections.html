@@ -4,6 +4,7 @@
 <h2>{{ section.title }}</h2>
 {% if section.note %}<p class="note panel-note"{% if section.pre %} style="white-space:pre-wrap"{% endif %}>{{ section.note }}</p>{% endif %}
 {% if section.html %}<div class="brief">{{ section.html }}</div>{% endif %}
+{% if section.cards %}<div class="brief-grid">{% for card in section.cards %}<article class="brief-card{{ ' lead' if card.lead else '' }}"><h3>{{ card.title }}</h3><div class="brief">{{ card.html }}</div></article>{% endfor %}</div>{% endif %}
 {% if section.chart %}<div class="pchart" data-fig='{{ section.chart|tojson }}' aria-label="{{ section.title }} chart"></div>{% endif %}
 {% if section.tiles %}<div class="leverage-tiles">{% for tile in section.tiles %}
 <article class="kpi"><h3>{{ {'crypto majors': 'Crypto majors', 'crypto alts': 'Crypto alts', 'pre_ipo': 'Pre-IPO', 'fx': 'FX'}.get(tile.bucket, tile.bucket|replace('_', ' ')|capitalize) }}</h3>

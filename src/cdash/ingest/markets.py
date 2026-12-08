@@ -16,6 +16,9 @@ def ingest_markets(conn, frame, caps, config, now, run_id):
         base, multiplier = config.normalize(row.coin)
         instruments.append(dict(
             instrument_id=row.instrument_id, venue=row.venue, dex=row.dex, base=base, legacy_symbol=row.coin,
+            # Main-dex perps carry the ccxt-style symbol the universe and funding basis expect.
+            exchange_symbol=(f'{row.coin}/USDC:USDC' if row.venue == 'hl' and (row.dex or 'main') in ('', 'main')
+                             else None),
             size_multiplier=multiplier, asset_class=classification.asset_class,
             underlying=classification.underlying, session_calendar=classification.session_calendar,
             listed_at=now, first_seen_at=now, updated_at=now,

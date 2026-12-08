@@ -12,7 +12,7 @@ without a login session.
 | `cdash-collect` | Hourly at :22 UTC | Binance, Bybit, Coinalyze, Deribit; hourly wallet sweep (15-min limit) |
 | `cdash-setups` | Hourly at :35 UTC | Log and grade setup alerts |
 | `cdash-daily` | 00:20 UTC | Options chain, Hyperliquid leaderboard, reference universe |
-| `cdash-wallets-score` | 00:40 UTC | `cdash wallets rank`: rank and pick followed wallets |
+| `cdash-wallets-score` | 00:40 UTC | `cdash wallets rank`: screen candidates (up to 20 min), rank, pick followed wallets |
 | `cdash-backup` | 03:30 UTC | Verify DuckDB and SQLite backups, keep the newest seven |
 | `cdash-brief` | 08:00 Singapore | Daily brief through `claude -p` |
 | `cdash-weekly` | Sunday 15:00 Singapore | Grade alerts, rebuild the universe, weekly review |

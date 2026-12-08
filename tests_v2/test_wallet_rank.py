@@ -6,7 +6,7 @@ import pandas as pd
 from cdash.paths import data_paths
 from cdash.serving.reader import open_current
 from cdash.store import market
-from cdash.wallets import aggregate, follow, rank
+from cdash.wallets import aggregate, follow, rank, screen
 from cdash.web.app import create_app
 from tests_v2.test_web import client_for
 
@@ -46,6 +46,24 @@ def seed(conn):
              NOW - pd.Timedelta(hours=2), NOW - pd.Timedelta(hours=1)])
 
 
+def screened(conn, addresses, *, style='swing', closes=20):
+    rows = [dict(address=a, screened_at=NOW, window_days=7., fills=40, orders=30, span_days=7., capped=False,
+                 orders_per_day=4.3, taker_share=.5, markets=2, closes=closes, win_rate=.6, profit_factor=2.,
+                 avg_win=100., avg_loss=50., closed_pnl=1000., style=style, error=None) for a in addresses]
+    market.upsert(conn, 'wallet_screen', pd.DataFrame(rows), ['address'])
+
+
+def fills_page(n_orders, *, fills_per_order=1, start_minutes=60, closing=True):
+    """A synthetic userFillsByTime page: n_orders orders, alternately winning and losing."""
+    fills = []
+    for order in range(n_orders):
+        for part in range(fills_per_order):
+            fills.append(dict(time=int((NOW - pd.Timedelta(minutes=start_minutes - order)).value // 1_000_000),
+                              coin='BTC', oid=order, tid=order * 100 + part, crossed=order % 2 == 0,
+                              closedPnl=str((10 if order % 3 else -5) if closing else 0), fee='0.5'))
+    return fills
+
+
 def ranked(rows):
     return {(r['segment'], r['address']): r for r in rows}
 
@@ -56,6 +74,7 @@ def test_segments_classes_and_ranks():
     with market.write_session(paths, 'test') as conn:
         market.run_migrations(conn)
         seed(conn)
+        screened(conn, ['0xcrypto1', '0xcrypto2', '0xequity', '0xboth'])
         rows = ranked(rank.compute(conn, NOW, settings=SETTINGS))
     assert {k for k in rows} == {
         ('crypto', '0xcrypto1'), ('crypto', '0xcrypto2'), ('crypto', '0xboth'), ('crypto', '0xmm'),
@@ -77,7 +96,25 @@ def test_run_publishes_rankings_flow_and_pages(monkeypatch):
         market.run_migrations(conn)
         seed(conn)
     monkeypatch.setattr(rank, 'config', lambda: SETTINGS)
-    assert rank.run(paths, NOW) == 0
+
+    class Client:
+        calls = []
+
+        def request(self, kind, *, parser, **params):
+            if kind == 'userRole':  # 0xcrypto2 turns out to be a vault
+                return parser({'role': 'vault' if params['user'] == '0xcrypto2' else 'user'})
+            self.calls.append(params['user'])
+            return parser(fills_page(30))  # not full, so one request per wallet
+
+    client = Client()
+    assert rank.run(paths, NOW, client=client) == 0
+    # Candidates only: market maker, vault, loser and small wallets are never fetched.
+    assert sorted(client.calls) == ['0xboth', '0xcrypto1', '0xcrypto2', '0xequity']
+    with market.connect(paths) as conn:
+        vault = conn.execute("SELECT class, tradytics_rank FROM wallet_scores WHERE address='0xcrypto2'").fetchall()
+        assert vault == [('vault', None)]  # found by the role check and excluded
+        assert screen.stale(conn, ['0xboth'], NOW + pd.Timedelta(days=1)) == []  # cached
+        assert screen.stale(conn, ['0xboth'], NOW + pd.Timedelta(days=4)) == ['0xboth']
     snapshot = open_current(paths)
     rankings = snapshot.table('wallet_rankings')
     assert set(rankings.segment) == {'crypto', 'equity_macro'} and rankings.pnl.notna().all()
@@ -90,7 +127,7 @@ def test_run_publishes_rankings_flow_and_pages(monkeypatch):
     assert flow.loc['hl:BTC', 'wallets'] == 2
     with client_for(create_app()) as client:
         page = client.get('/wallets').text
-        assert 'top wallets by 30-day PnL' in page and 'Arrives in phase' not in page
+        assert 'traders worth following' in page and 'Arrives in phase' not in page
         assert client.get('/wallet/0xboth').status_code == 200
         assert client.get('/flow').status_code == 200
 
@@ -110,3 +147,102 @@ def test_backfill_batches_do_not_publish(monkeypatch):
     assert called == []
     assert jobs.execute(paths, 'collect-test', NOW, lambda: [('hl:BTC', result)]) == 0
     assert called == [1]
+
+
+def fill(conn, address, tid, oid, minutes, closed_pnl, *, fee=1.0, crossed=True, instrument='hl:BTC'):
+    raw = json.dumps(dict(crossed=crossed, oid=oid, tid=tid))
+    conn.execute('''INSERT INTO wallet_fills(address,tid,ts,instrument,oid,side,price,size,fee,closed_pnl,raw)
+        VALUES (?,?,?,?,?,'B',100,1,?,?,?)''',
+                 [address, str(tid), NOW - pd.Timedelta(minutes=minutes), instrument, str(oid), fee, closed_pnl, raw])
+
+
+def test_trade_stats_count_orders_not_fills_and_score_closing_orders():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        seed(conn)
+        # One opening order filled ten times, then three closing orders: +100, +50 (two fills), -30.
+        for tid in range(10):
+            fill(conn, '0xcrypto1', tid, 'open', 90, 0.0)
+        fill(conn, '0xcrypto1', 20, 'c1', 60, 101.0)
+        fill(conn, '0xcrypto1', 21, 'c2', 50, 30.0, crossed=False)
+        fill(conn, '0xcrypto1', 22, 'c2', 49, 22.0, crossed=False)
+        fill(conn, '0xcrypto1', 23, 'c3', 40, -29.0)
+        stats = rank.trade_stats(conn, NOW)['0xcrypto1']
+        rows = ranked(rank.compute(conn, NOW, settings=SETTINGS))
+    assert stats['orders_per_day'] == 4 and stats['closes_7d'] == 3 and stats['style'] == 'swing'
+    assert abs(stats['win_rate'] - 2 / 3) < 1e-9
+    assert stats['profit_factor'] == round((100 + 50) / 30, 2)
+    assert abs(stats['taker_share'] - 12 / 14) < 1e-9
+    metrics = json.loads(rows[('crypto', '0xcrypto1')]['metrics'])
+    assert metrics['style'] == 'swing' and metrics['closes_7d'] == 3
+    assert 'style' not in json.loads(rows[('crypto', '0xcrypto2')]['metrics'])  # no fills, no stats
+
+
+def test_screen_measures_orders_style_and_capped_rate():
+    swing = screen.measure('0xA', fills_page(30, fills_per_order=5), NOW)
+    assert swing['orders'] == 30 and swing['fills'] == 150 and not swing['capped']
+    assert swing['orders_per_day'] == 30 and swing['style'] == 'swing'  # all on one active day
+    assert swing['closes'] == 30 and abs(swing['win_rate'] - 20 / 30) < 1e-9
+    assert swing['profit_factor'] == round((20 * 9.5 * 5) / (10 * 5.5 * 5), 2)
+    # A full 7-day page: the rate comes from the last day's page (500 orders -> bot)...
+    full = fills_page(2000, start_minutes=9000)
+    day = screen.measure('0xB', full, NOW, recent=fills_page(500, start_minutes=600))
+    assert day['capped'] and day['orders_per_day'] == 500 and day['style'] == 'bot'
+    # ...and when that is full too, from the span it covers: 2,000 orders in 2,000 minutes.
+    busy = screen.measure('0xB', full, NOW, recent=fills_page(2000, start_minutes=2000))
+    assert busy['orders_per_day'] == round(2000 / (1999 / 1440), 1) and busy['style'] == 'bot'
+    assert busy['closes'] == 2000  # results still come from the 7-day page
+    assert screen.measure('0xC', [], NOW)['style'] == 'swing'
+    opens_only = screen.measure('0xD', fills_page(5, closing=False), NOW)
+    assert opens_only['closes'] == 0 and opens_only['win_rate'] is None and opens_only['profit_factor'] is None
+
+
+def test_bots_and_thin_records_are_not_ranked_and_say_why():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        seed(conn)
+        screened(conn, ['0xcrypto1'], style='bot')
+        screened(conn, ['0xcrypto2'], closes=3)
+        screened(conn, ['0xboth'])
+        rows = ranked(rank.compute(conn, NOW, settings=SETTINGS))
+    bot, thin, good = rows[('crypto', '0xcrypto1')], rows[('crypto', '0xcrypto2')], rows[('crypto', '0xboth')]
+    assert bot['class'] == 'bot' and bot['tradytics_rank'] is None and not bot['followed']
+    assert thin['tradytics_rank'] is None and 'Fewer than 10' in json.loads(thin['metrics'])['screen_note']
+    assert good['tradytics_rank'] == 1 and good['followed']
+    assert json.loads(good['metrics'])['style'] == 'swing'
+    unscreened = json.loads(rows[('equity_macro', '0xequity')]['metrics'])
+    assert unscreened['screen_note'].startswith('Not screened') and rows[('equity_macro', '0xequity')]['tradytics_rank'] is None
+
+
+def test_screen_counts_a_twap_as_one_order_and_rates_per_active_day():
+    twap = [dict(f, twapId=7) for f in fills_page(400)]  # 400 slices of one TWAP, one day
+    assert screen.measure('0xT', twap, NOW)['orders_per_day'] == 1
+    two_days = fills_page(200) + fills_page(200, start_minutes=60 * 30)  # same oids, two days
+    for i, f in enumerate(two_days):
+        f['oid'] = i
+    row = screen.measure('0xU', two_days, NOW)
+    assert row['orders_per_day'] == 200 and row['style'] == 'active'
+
+
+def test_equity_rank_needs_real_hip3_activity():
+    paths = data_paths()
+    paths.ensure()
+    with market.write_session(paths, 'test') as conn:
+        market.run_migrations(conn)
+        seed(conn)
+        screened(conn, ['0xcrypto1', '0xcrypto2', '0xequity', '0xboth'])
+        # 0xboth: 80k of 130k in HIP-3 (62%) stays; give a crypto whale a small HIP-3 punt.
+        conn.execute('''INSERT INTO wallet_activity(date,address,instrument_id,notional_usd,trades,
+            buy_notional_usd,sell_notional_usd,first_ts,last_ts) VALUES (?,'0xcrypto1','hl:xyz:NVDA',30000,1,30000,0,?,?)''',
+            [NOW.date(), NOW - pd.Timedelta(hours=2), NOW - pd.Timedelta(hours=1)])
+        conn.execute('''INSERT INTO wallet_activity(date,address,instrument_id,notional_usd,trades,
+            buy_notional_usd,sell_notional_usd,first_ts,last_ts) VALUES (?,'0xcrypto1','hl:ETH',300000,1,0,300000,?,?)''',
+            [NOW.date(), NOW - pd.Timedelta(hours=2), NOW - pd.Timedelta(hours=1)])  # 30k of 430k = 7% HIP-3
+        rows = ranked(rank.compute(conn, NOW, settings=SETTINGS))
+    dabbler = rows[('equity_macro', '0xcrypto1')]
+    assert dabbler['tradytics_rank'] is None and 'Mainly a crypto trader' in json.loads(dabbler['metrics'])['screen_note']
+    assert rows[('equity_macro', '0xboth')]['tradytics_rank'] == 1

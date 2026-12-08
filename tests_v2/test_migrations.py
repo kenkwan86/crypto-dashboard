@@ -93,7 +93,7 @@ def test_upgrade_from_0009_preserves_rows_and_matches_fresh_schema():
         snapshots = seed_tables(conn)
     # Reopen to exercise persisted rows and primary-key indexes, as on deployment.
     with market.write_session(paths, 'test') as conn:
-        assert market.run_migrations(conn) == ['0010_wallet_stream', '0011_wallet_scores', '0012_cost_samples', '0013_wallet_follow']
+        assert market.run_migrations(conn) == ['0010_wallet_stream', '0011_wallet_scores', '0012_cost_samples', '0013_wallet_follow', '0014_wallet_screen']
         assert_preserved(conn, snapshots)
         assert conn.execute('SELECT DISTINCT open_tid FROM wallet_trips').fetchall() == [('',)]
         assert conn.execute('SELECT count(*) FROM wallet_activity WHERE '

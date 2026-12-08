@@ -46,7 +46,7 @@ def test_routes_and_unknown(populated):
             response = client.get(route)
             assert response.status_code == 200
             assert len(response.content) < 500_000
-        assert 'top wallets by 30-day PnL' in client.get('/wallets').text
+        assert 'traders worth following' in client.get('/wallets').text
         assert client.get('/wallet/unknown').status_code == 404
         response = client.get('/wallet/' + ADDRESS)
         assert response.status_code == (200 if populated else 404)
@@ -130,3 +130,23 @@ def test_flow_uses_generation_day():
         text = client.get('/flow').text
         today = text[text.index('today (UTC)'):text.index('last 7 days')]
         assert '>TODAY<' in today and '>OLD<' not in today
+
+
+def test_wallet_actions_roll_up_slices_per_wallet_market_and_side():
+    from types import SimpleNamespace
+
+    from cdash.web.wallets import wallet_actions
+    now = pd.Timestamp('2026-12-08T08:00Z')
+    prints = pd.DataFrame([
+        dict(address='0xa', instrument='hl:BTC', side='B', label='open', notional_usd=1000., size=1., avg_px=1000.,
+             first_fill_ts=now - pd.Timedelta(minutes=30), last_fill_ts=now - pd.Timedelta(minutes=29), source='s', as_of=now),
+        dict(address='0xa', instrument='hl:BTC', side='B', label='add', notional_usd=3000., size=2., avg_px=1500.,
+             first_fill_ts=now - pd.Timedelta(minutes=10), last_fill_ts=now - pd.Timedelta(minutes=9), source='s', as_of=now),
+        dict(address='0xa', instrument='hl:BTC', side='B', label='open', notional_usd=9000., size=9., avg_px=1000.,
+             first_fill_ts=now - pd.Timedelta(hours=6), last_fill_ts=now - pd.Timedelta(hours=6), source='s', as_of=now),
+    ])
+    snapshot = SimpleNamespace(table=lambda name: None, manifest={})
+    actions = wallet_actions(snapshot, prints, now)
+    row = actions.iloc[0]
+    assert len(actions) == 1 and row.prints == 2 and row.notional_usd == 4000
+    assert row.vwap == (1000 + 3000) / 3 and row.labels == 'open, add'
