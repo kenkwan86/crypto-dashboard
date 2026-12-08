@@ -32,6 +32,8 @@ def number(value):
 
 
 VENUES = {'binance': 'Binance', 'bybit': 'Bybit', 'coinalyze': 'Coinalyze'}
+BUCKET_NAMES = {'crypto majors': 'Crypto majors', 'crypto alts': 'Crypto alts', 'pre_ipo': 'Pre-IPO', 'fx': 'FX',
+                'hl': 'Hyperliquid', 'binance': 'Binance', 'bybit': 'Bybit'}
 
 
 def market(value):
@@ -47,11 +49,26 @@ def market(value):
 def usd(value):
     if unavailable(value):
         return missing()
+    sign, value = ('−' if value < 0 else ''), abs(value)
     for scale, suffix in [(1e12, 'T'), (1e9, 'B'), (1e6, 'M'), (1e3, 'k')]:
-        if abs(value) >= scale:
-            decimals = 0 if abs(value) / scale >= 100 else 1
-            return f'${value / scale:,.{decimals}f}{suffix}'
-    return '$' + number(value) if 0 < abs(value) < .01 else f'${value:,.2f}'
+        if value >= scale:
+            decimals = 0 if value / scale >= 100 else 1
+            return f'{sign}${value / scale:,.{decimals}f}{suffix}'
+    return sign + ('$' + number(value) if 0 < value < .01 else f'${value:,.2f}')
+
+
+PRICES = {'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'entry', 'average_entry',
+          'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'avg_px', 'price', 'prev_day_px'}
+
+
+def price(value):
+    """Prices keep their precision: $46,612; $57.96; $0.003601."""
+    if unavailable(value):
+        return missing()
+    sign, value = ('−' if value < 0 else ''), abs(value)
+    if value >= 1000:
+        return f'{sign}${value:,.0f}'
+    return sign + (f'${value:,.2f}' if value >= 1 else '$' + number(value))
 
 
 def percent(value):
@@ -75,13 +92,19 @@ def cell(value, key, now):
         return missing()
     if key in {'instrument_id', 'instrument'}:
         return market(value)
+    if key == 'segment' and isinstance(value, str):
+        return {'crypto': 'Crypto', 'equity_macro': 'Equity and macro'}.get(value, value)
+    if key in {'bucket', 'venue'} and isinstance(value, str):
+        return BUCKET_NAMES.get(value, value.replace('_', ' ').capitalize())
     if key in {'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of', 'context_ts',
                'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end', 'last_trade_ts',
                'first_fill_ts', 'last_ts', 'first_ts'}:
         return timestamp(value, now)
     if key == 'funding_per_hour' or key.startswith('funding_change_'):
         return funding_bp(value)
-    if key.endswith('_usd') or key in {'usd', 'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'account_value', 'entry', 'average_entry', 'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
+    if key in PRICES:
+        return price(value)
+    if key.endswith('_usd') or key in {'usd', 'account_value', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
         'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d', 'segment_notional_7d',
         'crypto_notional_7d', 'equity_notional_7d'} or key.startswith('oi_delta_'):
         return usd(value)
@@ -92,5 +115,5 @@ def cell(value, key, now):
     return number(value)
 
 
-FILTERS = dict(usd=usd, percent=percent, funding_bp=funding_bp, timestamp=timestamp,
+FILTERS = dict(usd=usd, price=price, percent=percent, funding_bp=funding_bp, timestamp=timestamp,
                number=number, market=market, missing=missing, format_cell=cell)

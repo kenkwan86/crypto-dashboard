@@ -30,6 +30,8 @@ ROUTES = {
     '/lab': ['Forward returns by regime bucket', 'survivorship bias', 'availability timestamps'],
 }
 
+COLUMN_LABELS = {'Funding / hour', 'Funding z90', 'Basis Binance − HL', 'Crowding', 'Cash reference'}
+
 
 def populated(extra=None):
     common = {'source': 'synthetic source', 'as_of': NOW, 'ts': NOW}
@@ -74,6 +76,8 @@ def test_market_routes(has_data):
             response = client.get(route)
             assert response.status_code == 200, (route, response.text)
             for label in labels:
+                if not has_data and label in COLUMN_LABELS:
+                    continue  # empty tables show their empty note, not column headers
                 assert label in response.text, (route, label)
         assert client.get('/m/missing').status_code == 404
         detail = client.get('/m/hl:BTC')

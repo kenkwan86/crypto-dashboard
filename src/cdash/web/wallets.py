@@ -83,6 +83,8 @@ def positioning(snapshot, instrument=None):
             data = select(data, 'instrument' if 'instrument' in data else 'instrument_id', instrument)
         if 'last_fill_ts' in data:
             data = data.sort_values('last_fill_ts', ascending=False)
+        if 'net_notional_usd' in data:
+            data = data.assign(order=data.net_notional_usd.abs()).sort_values('order', ascending=False)
         result.append(table(snapshot, name, title, data=data, columns=columns,
             note='Observed public wallet data; not a trading signal. Stale positions remain visible. '
                  'Liquidation clusters cover followed and top wallets within 10% of the observed mark.'))
@@ -129,10 +131,9 @@ def build(snapshot, route, *, now, address=None, filters=None):
                 if c in data or c in ('tradytics_rank', 'address')]
             section = table(snapshot, 'wallet_rankings', heading + ' — top wallets by 30-day PnL',
                 data=data, columns=columns,
-                note='Hyperliquid leaderboard PnL covers all venues; a wallet is listed here when the public '
-                     'trade stream saw it trade at least $25k in this segment over 7 days. Market makers '
-                     '(volume >= 100x account, or >= 5,000 trades a day) and vaults are excluded. The top 30 '
-                     'are followed: positions and prints update every 5 minutes. Past PnL is not a signal.')
+                note='Ranked by Hyperliquid 30-day PnL (all venues). Listed when the wallet traded at least $25k '
+                     'in this segment over 7 days; market makers and vaults excluded. The top 30 are followed '
+                     '(positions and prints every 5 minutes). Past PnL is not a signal.')
             section['ranking'] = True
             sections.append(section)
         return sections, 200
@@ -141,7 +142,9 @@ def build(snapshot, route, *, now, address=None, filters=None):
         coverage = select(frame(snapshot, 'wallet_rankings'), 'address', address)
         if profiles.empty and coverage.empty:
             return [placeholder('Unknown wallet', 'No published profile for this address.')], 404
-        summary = [(c, label(c)) for c in (
+        names = {'tradytics_rank': 'Rank', 'pnl': '30d PnL', 'segment_notional_7d': 'Traded here 7d (USD)',
+                 'volume_30d': '30d volume', 'last_trade_ts': 'Last trade', 'coverage_note': 'Basis'}
+        summary = [(c, names.get(c, label(c))) for c in (
             'segment', 'tradytics_rank', 'class', 'account_value', 'pnl', 'roi_30d', 'pnl_7d', 'pnl_1d',
             'volume_30d', 'segment_notional_7d', 'equity_share', 'top_markets', 'trades_per_day',
             'last_trade_ts', 'followed', 'coverage_note') if c in coverage]
@@ -160,6 +163,8 @@ def build(snapshot, route, *, now, address=None, filters=None):
             columns = {'positions': POSITION_COLUMNS, 'prints': PRINT_COLUMNS[1:]}.get(key)
             if key == 'prints' and 'last_fill_ts' in data:
                 data = data.sort_values('last_fill_ts', ascending=False)
+            if key == 'positions' and 'notional_usd' in data:
+                data = data.assign(order=data.notional_usd.abs()).sort_values('order', ascending=False)
             sections.append(table(snapshot, 'wallet_profiles', title, data=data, columns=columns))
         markets = pd.DataFrame({'instrument_id': json.loads(profile.markets), 'source': profile.get('source'), 'as_of': profile.get('as_of')})
         sections.append(table(snapshot, 'wallet_profiles', 'Markets traded', data=markets))

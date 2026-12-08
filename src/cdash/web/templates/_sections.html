@@ -13,7 +13,7 @@
 {% endif %}{% endfor %}</article>{% endfor %}</div>
 <p class="stamp">OI changes need a complete matched set of markets at both times; — means not yet measurable.</p>{% endif %}
 {% if section.market_links %}<p>Top 30 by OI · <a href="/crypto">All crypto markets</a> · <a href="/tradfi">All equity and macro markets</a></p>{% endif %}
-{% if section.columns %}
+{% if section.columns and section.rows %}
 {% if section.collapsed %}<details><summary>Published observations</summary>{% endif %}
 <div class="tablewrap"><table class="market-table" data-sortable>
 <thead><tr>{% for column in section.columns %}<th scope="col" aria-sort="none"><button type="button">{{ column }}</button></th>{% endfor %}</tr></thead>
@@ -28,4 +28,4 @@
 </section>
 {% endfor %}
 </div>
-<script src="/static/tables.js" defer></script>
+<script src="/static/tables.js?v={{ asset_v() }}" defer></script>

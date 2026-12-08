@@ -904,5 +904,5 @@ main:not(.market-page) .panel table td.num, main:not(.market-page) .mx td.num { 
 
 .wallet-sections { display: flex; flex-wrap: wrap; gap: 12px; }
 .wallet-sections > section { width: 100%; min-width: 0; }
-.wallet-sections > .ranking-panel { width: calc(50% - 6px); }
+.wallet-sections > .ranking-panel { width: 100%; }
 @media(max-width: 900px) { .wallet-sections > .ranking-panel { width: 100%; } }

@@ -18,7 +18,7 @@ from cdash.store import app_db
 
 from . import wallets
 from .debug import TracedSnapshot
-from .formatting import FILTERS
+from .formatting import FILTERS, market
 from .health import summaries
 from .pages import build_page
 
@@ -67,6 +67,10 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
     app.state.paths = paths
     templates = Jinja2Templates(directory=HERE / 'templates')
     templates.env.filters.update(FILTERS)
+    # Cache-busting stamp for /static links: changes whenever any static file changes.
+    import hashlib
+    stamp = hashlib.sha256(b''.join(f.read_bytes() for f in sorted((HERE / 'static').glob('*')) if f.is_file())).hexdigest()[:10]
+    templates.env.globals['asset_v'] = lambda: stamp
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.middleware('http')
@@ -108,6 +112,8 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
         route = request.url.path
         title = next((label for _, pages in NAV_GROUPS for label, path in pages
                       if path == route), 'Market detail' if route.startswith('/m/') else 'Wallet profile')
+        if route.startswith('/m/'):
+            title = market(request.path_params.get('instrument', '')) or title
         now = pd.Timestamp(datetime.now(UTC))
         sections, status = build_page(
             snapshot, '/m/' if route.startswith('/m/') else route, paths,

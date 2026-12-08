@@ -5,9 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Crypto Dashboard{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v={{ asset_v() if asset_v is defined else 0 }}">
-<link rel="stylesheet" href="/static/cdash.css">
-<script src="/static/htmx.min.js" defer></script>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+<link rel="stylesheet" href="/static/cdash.css?v={{ asset_v() }}">
+<script src="/static/htmx.min.js?v={{ asset_v() }}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -33,9 +33,9 @@
 </main>
 </div></div>
 {% block side %}{% endblock %}
-<script src="/static/charts.js" defer></script>
+<script src="/static/charts.js?v={{ asset_v() }}" defer></script>
 <script src="/vendor/plotly.min.js" defer></script>
-<script src="/static/plotly-charts.js" defer></script>
+<script src="/static/plotly-charts.js?v={{ asset_v() }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

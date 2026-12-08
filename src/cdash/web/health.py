@@ -1,11 +1,14 @@
 """Provider summaries; job and per-market details stay on Health."""
 import pandas as pd
 
-PROVIDERS = ('Hyperliquid', 'Binance', 'Bybit', 'Coinalyze', 'Deribit', 'HUD closes', 'Wallet stream', 'Leaderboard')
+PROVIDERS = ('Hyperliquid', 'Binance', 'Bybit', 'Coinalyze', 'Deribit', 'HUD closes', 'Wallet stream', 'Leaderboard',
+             'Daily jobs')
 
 
 def provider(name):
     name = name.lower()
+    if name in {'universe', 'rank'}:
+        return 'Daily jobs'
     for prefix, label in [('hl:leaderboard', 'Leaderboard'), ('hl:', 'Hyperliquid'),
                           ('hud:', 'HUD closes'), ('binance', 'Binance'), ('bybit', 'Bybit'),
                           ('coinalyze', 'Coinalyze'), ('deribit', 'Deribit'), ('wallet', 'Wallet stream')]:
@@ -22,6 +25,8 @@ def summaries(sources, now):
         # Per-wallet request errors belong on Data health; the chip tracks the stream and follow job.
         if name.startswith(('wallet-position:', 'wallet-fills:', 'wallet-follow:')):
             continue
+        if name == 'budget':  # request-weight accounting, not a data source
+            continue
         if not name.startswith('backfill-'):
             groups.setdefault(provider(item['source']), []).append(item)
     chips = []
@@ -34,7 +39,7 @@ def summaries(sources, now):
             if stamp:
                 ts = pd.Timestamp(stamp)
                 good.append(ts)
-                grace = 48 * 60 if label in {'Deribit', 'HUD closes', 'Leaderboard'} else 15 if label in {'Hyperliquid', 'Wallet stream'} else 120
+                grace = 48 * 60 if label in {'Deribit', 'HUD closes', 'Leaderboard', 'Daily jobs'} else 15 if label in {'Hyperliquid', 'Wallet stream'} else 120
                 if pd.Timestamp(now) - ts > pd.Timedelta(minutes=grace) and status == 'ok':
                     status = 'stale'
             elif status == 'ok':

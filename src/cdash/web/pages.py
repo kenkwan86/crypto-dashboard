@@ -52,7 +52,9 @@ WORDS = {'usd': '(USD)', 'oi': 'OI', 'hl': 'HL', 'apr': 'APR', 'pct': '%', 'dvol
          'iv': 'IV', 'rr25': 'RR25', 'pnl': 'PnL', 'roi': 'ROI', 'utc': 'UTC', 'id': ''}
 
 
-NAMES = {'instrument_id': 'Market', 'instrument': 'Market', 'symbol': 'Coin', 'base': 'Coin'}
+NAMES = {'instrument_id': 'Market', 'instrument': 'Market', 'symbol': 'Coin', 'base': 'Coin', 'ts': 'Time',
+         'usd': 'Liquidated (USD)', 'z': 'z-score', 'ratio': 'Liquidated / OI', 'n': 'Events',
+         'currency': 'Currency', 'oi_src': 'OI source'}
 
 
 def label(column):
@@ -129,6 +131,9 @@ def placeholder(title, note):
     return {'title': title, 'note': note, 'rows': [], 'empty': '', 'columns': []}
 
 
+BUCKETS = {'crypto majors': 'Crypto majors', 'crypto alts': 'Crypto alts', 'pre_ipo': 'Pre-IPO', 'fx': 'FX',
+           'commodity': 'Commodity', 'equity': 'Equity', 'index': 'Index', 'unclassified': 'Unclassified',
+           'hl': 'Hyperliquid', 'binance': 'Binance', 'bybit': 'Bybit', 'v1': 'v1 import'}
 SOURCES = {'hyperliquid': 'HL', 'binance': 'Binance', 'bybit': 'Bybit', 'coinalyze': 'Coinalyze',
            'coinalyze_agg': 'Coinalyze daily', 'deribit': 'Deribit', 'hud': 'Cash close'}
 
@@ -139,22 +144,24 @@ def short_source(value):
     return SOURCES.get(head, head.replace('_', ' ').capitalize())
 
 
-def chart_panel(snapshot, artifact, title, values, *, data=None, time='ts', group=None, unit='USD', note=''):
+def chart_panel(snapshot, artifact, title, values, *, data=None, time='ts', group=None, unit='USD', note='',
+                by_source=True):
     data = frame(snapshot, artifact) if data is None else data
     series = {}
     if time in data:
-        group_columns = [c for c in (group, 'source') if c and c in data]
+        group_columns = [c for c in (group, 'source' if by_source else None) if c and c in data]
         group_columns = list(dict.fromkeys(group_columns))
         groups = data.groupby(group_columns, dropna=False) if group_columns else [('', data)]
         for name, subset in groups:
-            for column, label in values:
+            for column, series_label in values:
                 if column in subset:
                     points = subset.sort_values(time).tail(200)
                     multiplier = 10000 if column == 'funding_per_hour' else 1
                     parts = name if isinstance(name, tuple) else (name,)
                     named = ' / '.join(short_source(v) if c == 'source' else str(v)
                                        for c, v in zip(group_columns or [None], parts, strict=False) if str(v))
-                    series[f'{named} {label}'.strip()] = [
+                    named = BUCKETS.get(named, named)
+                    series[f'{named} {series_label}'.strip()] = [
                         (str(t), None if pd.isna(v) else float(v) * multiplier)
                         for t, v in zip(points[time], points[column], strict=True)]
     cutoff = (f"computed {pd.Timestamp(data['as_of'].max()):%Y-%m-%d %H:%M UTC}"
@@ -344,7 +351,6 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             ('crowding', 'Crowding'), ('stale', 'Basis stale')], note=LIMITATIONS))
         add(panel(snapshot, 'liquidations_24h', 'Rolling 24h liquidations per coin', ROLLING_COLUMNS, note=ROLLING_NOTE))
         add(panel(snapshot, 'liquidations_daily', 'Liquidations — daily history', note=LIQUIDATIONS_NOTE, limit=200))
-        sections.extend(context_panels()[:1])
     elif route == '/tradfi':
         board = frame(snapshot, 'offhours_board')
         for bucket, heading in [('index', 'Index'), ('equity', 'Single-stock and ETF'),
@@ -378,7 +384,7 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         funding = select(frame(snapshot, 'funding_history_hourly'), 'instrument_id', instrument)
         if market.empty and detail.empty and funding.empty:
             return [placeholder('Unknown market', 'This instrument is not in the captured serving generation.')], 404
-        add(panel(snapshot, 'latest_snapshots', instrument, MARKET_COLUMNS, data=market))
+        add(panel(snapshot, 'latest_snapshots', 'Latest snapshot', MARKET_COLUMNS, data=market))
         observations = select(detail, 'component', 'snapshot')
         if {'mark_px', 'oracle_px'} <= set(observations):
             observations['mark_oracle_premium'] = (
@@ -404,7 +410,6 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         symbols = market.base.dropna().unique() if 'base' in market else []
         daily = daily.loc[daily.symbol.isin(symbols)] if 'symbol' in daily else daily.iloc[:0]
         add(panel(snapshot, 'liquidations_daily', 'Liquidations (aggregate across exchanges)', data=daily, note=LIQUIDATIONS_NOTE, limit=200))
-        sections.extend(context_panels()[:1])
         sections.extend(positioning(snapshot, instrument if route == '/m/' else None))
         add(setups.market_history(snapshot, instrument))
     elif route == '/leverage':
@@ -414,14 +419,18 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             ('hl_oi_change_24h', 'HL 24h'), ('hl_oi_change_7d', 'HL 7d'),
             ('reference_oi_change_24h', 'Reference 24h'), ('reference_oi_change_7d', 'Reference 7d')]))
         history = frame(snapshot, 'oi_history_hourly')
-        for group, title in [('bucket', 'Asset class'), ('venue', 'Venue')]:
+        for group, title in [('bucket', 'Asset class — Hyperliquid'), ('venue', 'Venue')]:
             data = history
+            if group == 'bucket' and 'venue' in data:
+                # Reference venues' coverage varies hour to hour; summing them made the series jump.
+                data = data.loc[data.venue.eq('hl')]
             if {'hour', group, 'oi_usd', 'source', 'as_of'} <= set(history):
                 data = history.groupby(['hour', group], as_index=False).agg(
                     oi_usd=('oi_usd', lambda x: x.sum(min_count=1)),
                     source=('source', lambda x: ', '.join(sorted(set(x.dropna())))), as_of=('as_of', 'min'))
             add(chart_panel(snapshot, 'oi_history_hourly', f'OI over time — {title}', [('oi_usd', 'OI')],
-                            data=data, time='hour', group=group, note='Native venues only; overlapping Coinalyze aggregate excluded. Coverage may vary over time.'))
+                            data=data, time='hour', group=group, by_source=False,
+                            note='Native venues only; overlapping Coinalyze aggregate excluded. Coverage may vary over time.'))
         divergence = latest.copy()
         if {'prev_day_px', 'mark_px', 'oi_change_24h'} <= set(divergence):
             divergence['price_change_24h'] = divergence.mark_px / divergence.prev_day_px.where(divergence.prev_day_px > 0) - 1
@@ -430,14 +439,13 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
             divergence = divergence.iloc[:0]
         add(panel(snapshot, 'latest_snapshots', 'OI up / price flat — descriptive divergence', MARKET_COLUMNS + [('price_change_24h', 'Price change 24h')], data=divergence,
                   note='Flat means within ±1% versus the venue previous-day price; this is a display filter, not a passed setup.'))
-        for ascending, label in [(False, 'Build'), (True, 'Unwind')]:
+        for ascending, heading in [(False, 'Build'), (True, 'Unwind')]:
             data = latest
             if 'oi_delta_24h' in data:
                 data = data.loc[data.oi_delta_24h.lt(0) if ascending else data.oi_delta_24h.gt(0)].sort_values('oi_delta_24h', ascending=ascending).head(10)
             else:
                 data = data.iloc[:0]
-            add(panel(snapshot, 'latest_snapshots', label + ' leaderboard — OI 24h', MARKET_COLUMNS + [('oi_delta_24h', 'OI change (USD)')], data=data))
-        sections.extend(context_panels()[:1])
+            add(panel(snapshot, 'latest_snapshots', heading + ' leaderboard — OI 24h', MARKET_COLUMNS + [('oi_delta_24h', 'OI change (USD)')], data=data))
         sections.extend(positioning(snapshot, instrument if route == '/m/' else None))
     elif route == '/liquidations':
         add(chart_panel(snapshot, 'liquidations_daily', 'Daily liquidations', [('long_usd', 'Long liquidations'), ('short_usd', 'Short liquidations')], time='day', data=compact_liquidations(frame(snapshot, 'liquidations_daily')), note=LIQUIDATIONS_NOTE + ' Chart sums observed coins by day; coverage varies.'))
@@ -446,14 +454,18 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         add(panel(snapshot, 'flush_after_effects', 'Flush after-effects — 24h forward falsifier', note='Exact t+24h Binance price joins; missing endpoints stay missing. Base sample requires both signal baselines. Hit rate is the share of positive returns for every sample, including shorts. Preliminary, descriptive only; clustered events do not establish an edge.'))
     elif route == '/regime':
         add(chart_panel(snapshot, 'regime', 'Regime score and components — descriptive only',
-                        [(c, c.replace('_', ' ')) for c in ['regime', 'funding_z', 'funding_pct', 'oi_z', 'momentum_z', 'breadth', 'dvol_pct']], unit='Score', note=LIMITATIONS))
+                        [(c, label(c)) for c in ['regime', 'funding_z', 'funding_pct', 'oi_z', 'momentum_z', 'breadth', 'dvol_pct']],
+                        unit='Score', note=LIMITATIONS, by_source=False))
         add(panel(snapshot, 'regime_returns', 'Forward returns by regime bucket', note=LIMITATIONS))
         options = frame(snapshot, 'options_metrics')
-        for component, label in [('dvol', 'DVOL'), ('term_structure', 'Term structure'), ('rr25', 'RR25'), ('vol_spread', 'Vol spread')]:
+        for component, heading in [('dvol', 'DVOL'), ('term_structure', 'Term structure'), ('rr25', 'RR25'), ('vol_spread', 'Vol spread')]:
             data = select(options, 'component', component).dropna(axis=1, how='all')
             if {'ts', 'currency'} <= set(data):
                 data = data.loc[data.ts.eq(data.groupby('currency').ts.transform('max'))]
-            add(panel(snapshot, 'options_metrics', label, data=data, note='Options context, not a signal. IV and realized volatility are percentages; spread percentile uses prior trailing-year observations.'))
+            # Volatility levels are index points, not prices.
+            data = data.drop(columns=['component'], errors='ignore').rename(columns={
+                c: f'{c}_level' for c in ('open', 'high', 'low', 'close') if c in data})
+            add(panel(snapshot, 'options_metrics', heading, data=data, note='Options context, not a signal. IV and realized volatility are percentages; spread percentile uses prior trailing-year observations.'))
     elif route == '/setups':
         sections.extend(setups.setups_sections(snapshot))
     elif route == '/lab':

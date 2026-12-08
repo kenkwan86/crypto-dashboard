@@ -21,11 +21,18 @@ def time_series(series, *, title, unit, source, as_of):
                      'connectgaps': False, 'line': {'color': PALETTE[index % len(PALETTE)]}})
     # The panel heading is the title and its Source line carries provenance; meta keeps both.
     money = unit == 'USD'
+    scale, suffix = 1, ''
+    if money:
+        peak = max((abs(v) for trace in data for v in trace['y'] if v is not None), default=0)
+        scale, suffix = (1e9, 'B') if peak >= 1e9 else (1e6, 'M') if peak >= 1e6 else (1e3, 'k') if peak >= 1e4 else (1, '')
+        for trace in data:
+            trace['y'] = [None if v is None else v / scale for v in trace['y']]
     return {'data': data, 'layout': {
         'paper_bgcolor': GROUND, 'plot_bgcolor': GROUND, 'margin': {'t': 16},
         'font': {'color': AXIS}, 'xaxis': {'type': 'date', 'gridcolor': GRID},
         'yaxis': {'title': {'text': '' if money else unit}, 'gridcolor': GRID,
-                  'tickformat': '~s' if money else ',.3~f', 'tickprefix': '$' if money else ''},
+                  'tickformat': ',.4~f' if money else ',.3~f', 'tickprefix': '$' if money else '',
+                  'ticksuffix': suffix},
         'legend': {'orientation': 'h', 'y': -0.15},
         'meta': {'source': source, 'as_of': as_of, 'title': title},
     }}
