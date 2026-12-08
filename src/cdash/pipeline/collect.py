@@ -29,10 +29,11 @@ def sweep_candidates(conn, table, members, now):
 def collect(paths, now, *, exchanges=None, coinalyze_client=None, hl=None):
     now = timestamp(now)
 
-    def wallet_sweep():
+    def wallet_sweep(deadline=None):
         wallet_client = hl or Hyperliquid(Budget(paths, priority='hourly', part='collect-wallet-sweep'))
         try:
-            return follow.fetch(paths, now, wallet_client, [], hourly=True)
+            # Time-boxed like the tick: deferred wallets keep their cursor for the next sweep.
+            return follow.fetch(paths, now, wallet_client, [], hourly=True, deadline=deadline)
         finally:
             if hl is None:
                 wallet_client.close()
@@ -71,7 +72,7 @@ def collect(paths, now, *, exchanges=None, coinalyze_client=None, hl=None):
                 if owned:
                     client.close()
         batches.append(('coinalyze', result))
-        batches.append(('wallet_follow', wallet_sweep()))
+        batches.append(('wallet_follow', wallet_sweep(deadline)))
         return batches
 
     return execute(paths, 'collect', now, fetch)

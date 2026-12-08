@@ -12,6 +12,12 @@ from cdash.wallets.common import milliseconds, perp_fills, ts
 from cdash.wallets.fetch import WalletFetcher
 from cdash.wallets.prints import build_prints
 
+# Bounded history windows. Hyperliquid TWAPs run at most 24h, so a print's fills all fall
+# within PRINT_DAYS; reading whole fill histories every tick held the write lock for minutes.
+INPUT_DAYS = 7      # venue scoping and the incremental fill cursor
+PRINT_DAYS = 3      # prints are rebuilt from these fills
+FIRST_FETCH_DAYS = 1  # history pulled for a newly followed wallet
+
 KEYS = {
     'wallet_positions': ['ts', 'address', 'instrument'],
     'wallet_fills': ['address', 'tid'], 'prints': ['address', 'print_id'],
@@ -42,8 +48,9 @@ def inputs(paths, now, *, wait_s=300):
             AND address IN (SELECT unnest(?))
             QUALIFY row_number() OVER (PARTITION BY address,instrument ORDER BY ts DESC)=1''',
                                  [now, addresses]).df()
-        fills = conn.execute('SELECT * FROM wallet_fills WHERE ts <= ? '
-                             'AND address IN (SELECT unnest(?))', [now, addresses]).df()
+        fills = conn.execute('SELECT address, ts, instrument FROM wallet_fills WHERE ts <= ? AND ts > ? '
+                             'AND address IN (SELECT unnest(?))',
+                             [now, now - pd.Timedelta(days=INPUT_DAYS), addresses]).df()
         seen = dict(conn.execute('SELECT address, last_trade_ts FROM wallet_seen '
                                  'WHERE last_trade_ts <= ?', [now]).fetchall())
         # Activity survives wallet_seen's per-tick reset, so deferrals are not lost.
@@ -129,7 +136,7 @@ def fetch(paths, now, client, venues, *, hourly=False, deadline=None, clock=time
                 result.errors['wallet-follow:deferred'] = dict(
                     severity='error', message='Tick time box: fills deferred')
             else:
-                start = stored.ts.max() if not stored.empty else now-pd.Timedelta(days=7)
+                start = stored.ts.max() if not stored.empty else now-pd.Timedelta(days=FIRST_FETCH_DAYS)
                 page = result.attempt(f'wallet-fills:{address}',
                                       lambda address=address, start=start: fetcher.fills_since(address, milliseconds(start)))
                 if page is not None:
@@ -138,8 +145,8 @@ def fetch(paths, now, client, venues, *, hourly=False, deadline=None, clock=time
                         ts=ts(r['time']), instrument='hl:'+r['coin'], oid=str(r['oid']),
                         side=r['side'], price=r['px'], size=r['sz'], fee=r['fee'],
                         closed_pnl=r['closedPnl'], raw=json.dumps(r)) for r in raw])
-                    old = [json.loads(r) for r in stored.raw if r is not None]
-                    result.add('prints', build_prints(address, old+raw, now=now))
+                    # write() rebuilds this wallet's prints from stored fills; these rows only mark it.
+                    result.add('prints', build_prints(address, raw, now=now))
                     if page.complete:
                         checkpoint['fills_at'] = now
                     else:
@@ -156,8 +163,9 @@ def write(conn, result):
             observations = {r['address']: r['first_seen_at'] for r in rows}
             rows = []
             for address, now in observations.items():
-                raw = conn.execute('SELECT raw FROM wallet_fills WHERE address=? AND ts<=? '
-                                   'AND raw IS NOT NULL', [address, now]).fetchall()
+                raw = conn.execute('SELECT raw FROM wallet_fills WHERE address=? AND ts<=? AND ts>? '
+                                   'AND raw IS NOT NULL ORDER BY ts, tid',
+                                   [address, now, now - pd.Timedelta(days=PRINT_DAYS)]).fetchall()
                 rows.extend(build_prints(address, [json.loads(r[0]) for r in raw], now=now))
         # Group identical column sets: absent progress columns must remain unchanged.
         groups = {}
