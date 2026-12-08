@@ -5,11 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/kk/code/crypto-dashboard-v2
+WorkingDirectory=/home/kk/code/crypto-dashboard
 Environment=CDASH_DATA=/home/kk/data/crypto-dashboard
 Environment=PYTHONUNBUFFERED=1
 ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -n "$(tailscale ip -4 2>/dev/null)" ]; do sleep 1; done'
-ExecStart=/home/kk/code/crypto-dashboard-v2/.venv/bin/cdash serve
+ExecStart=/home/kk/code/crypto-dashboard/.venv/bin/cdash serve
 Restart=always
 RestartSec=5
 

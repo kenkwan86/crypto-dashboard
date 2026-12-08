@@ -76,7 +76,7 @@ def test_pages(populated):
     assert not data_paths().app_db.exists()
 
 
-@pytest.mark.parametrize('host', ['100.91.17.94:8502', 'localhost', '127.0.0.1', 'testserver', 'kk-vps1', 'kk-vps1.tail.example'])
+@pytest.mark.parametrize('host', ['100.91.17.94:8501', 'localhost', '127.0.0.1', 'testserver', 'kk-vps1', 'kk-vps1.tail.example'])
 def test_allowed_hosts(host):
     with client_for(create_app()) as client:
         assert client.get('/', headers={'host': host}).status_code == 200
@@ -151,7 +151,7 @@ def test_serve(monkeypatch):
     monkeypatch.setattr('uvicorn.run', lambda app, **kwargs: calls.append((app, kwargs)))
     result = CliRunner().invoke(cli, ['serve'])
     assert result.exit_code == 0, result.output
-    assert calls[0][1] == {'host': '100.91.17.94', 'port': 8502}
+    assert calls[0][1] == {'host': '100.91.17.94', 'port': 8501}
     assert calls[0][0].state.paths == data_paths()
 
 

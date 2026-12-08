@@ -71,25 +71,6 @@ def hl_candles_cmd(
                               interval=interval, coins=coins, emit=typer.echo))
 
 
-import_app = typer.Typer(help="Read-only imports from older stores.")
-app.add_typer(import_app, name="import")
-
-
-@import_app.command("v1")
-def import_v1_cmd(
-    source: str = typer.Option('/home/kk/code/crypto-dashboard/data', '--source'),
-    dry_run: bool = typer.Option(False, '--dry-run'),
-) -> None:
-    """Reconcile v1 parquet and import it without changing the source tree."""
-    from datetime import UTC, datetime
-    from pathlib import Path
-
-    from cdash.importer.v1 import import_v1
-
-    raise typer.Exit(import_v1(data_paths(), datetime.now(UTC), Path(source), dry_run=dry_run,
-                              emit=typer.echo))
-
-
 @app.command("serve")
 def serve_cmd() -> None:
     """Serve the immutable dashboard snapshots on the configured Tailscale address."""
@@ -225,27 +206,6 @@ def analytics_run_cmd(as_of: str | None = typer.Option(None, '--as-of')) -> None
     typer.echo(f'Source: {paths.db_path}; as of {now.isoformat()}')
     for name, count in row_counts(outputs):
         typer.echo(f'{name}: {count} rows')
-
-
-parity_app = typer.Typer(help="Frozen-input analytics parity.")
-app.add_typer(parity_app, name="parity")
-
-
-@parity_app.command("v1")
-def parity_v1_cmd(
-    v1_data: str = typer.Option(..., '--v1-data'),
-    as_of: str | None = typer.Option(None, '--as-of'),
-    report: str | None = typer.Option(None, '--report'),
-) -> None:
-    from cdash.analytics.data_access import analytics_now
-    from cdash.parity.v1 import parity
-
-    try:
-        now = analytics_now(as_of)
-        code = parity(v1_data, now, report, emit=typer.echo)
-    except (ValueError, TypeError) as error:
-        raise typer.BadParameter(str(error)) from error
-    raise typer.Exit(code)
 
 
 costs_app = typer.Typer(help="Observe book costs without running setup tests.")

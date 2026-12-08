@@ -1,80 +1,79 @@
 # Crypto Dashboard
 
-Personal crypto analytics: hourly perp positioning data (funding, open interest,
-liquidations), BTC/ETH options, z-score analytics, a composite regime index, a
-Streamlit dashboard, and Claude-generated market briefings. Free data sources only.
+Personal crypto and Hyperliquid analytics on the Singapore VPS (`kk-vps1`): market
+snapshots every five minutes, hourly reference venues, Hyperliquid wallet tracking
+for crypto and HIP-3 equity/macro perps, and a daily Claude brief. Free data only.
 
-## Commands
+The app is the `cdash` Python package in `src/cdash/` (FastAPI web app plus CLI jobs).
+The old Streamlit app (v1) was retired on 2026-12-08 and lives only in the git tag
+`v1-final`; its parquet history stays in the git-ignored `data/` folder here.
 
-- `tools/run_universe.sh` - rebuild the top-50 perp universe under the shared lock (`crypto-dashboard-universe.timer`, monthly on day 1 at 00:37 UTC); calls `python -m collectors.universe`
-- `python -m collectors.wallet_stream` - continuous public wallet activity stream; no credentials needed
-- `python -m collectors.hourly` - hourly collect (add `--daily` to force the options snapshot)
-- `python -m collectors.backfill.binance_vision <klines|funding|metrics> [BASE ...]`
-- `python -m collectors.backfill.coinalyze` - OI + liquidation history (needs COINALYZE_API_KEY)
-- `python -m collectors.backfill.deribit` - DVOL history
-- `python -m analytics.zscores` / `python -m analytics.regime` / `python -m analytics.options_metrics`
-- `streamlit run dashboard/app.py` - dashboard at localhost:8501
-- `python -m briefing.generate` - Claude market briefing via headless Claude Code (no API key locally)
-- `python -m analytics.vol` - DVOL minus 30d realised vol (close-to-close default, Parkinson alongside) and its full-history percentile, BTC/ETH; shown on the Options page
-- `python -m analytics.flush` - hourly liquidations / OI z-scores, flush events (z >= 3) and the 24h-forward falsifier; shown on the Liquidations page
+## Running
 
-## Data schemas (parquet, `data/<table>/<year>.parquet`, all ts UTC)
+- Dashboard: http://100.91.17.94:8501 (tailnet only), `cdash-web.service` running `cdash serve`.
+- Everything scheduled is a systemd `--user` unit from `ops/systemd/`, run from this
+  folder's `.venv/bin/cdash` with `CDASH_DATA=/home/kk/data/crypto-dashboard`.
+  See `ops/systemd/README.md` for the schedule and install commands.
+- Timers pick up new code on their next run; web changes need
+  `systemctl --user restart cdash-web`. A running long job keeps its old code.
 
-| Table | Columns | Notes |
-|---|---|---|
-| ohlcv | symbol, ts, open, high, low, close, volume, exchange | 1h Binance candles; symbol is the base asset (BTC), volume in base units |
-| funding | symbol, ts, rate, exchange, interval_h | Hourly snapshots (live) + funding events (backfill). Rate is per interval_h-hour interval (1h hyperliquid snapshots; 4h/8h binance settlements; bybit sets the interval **per symbol** - mostly 8h, ~23 of the universe are 4h and ONG is 1h), not annualized. `load_funding()` normalises to a per-8h rate (rate * 8 / interval_h) before averaging exchanges |
-| open_interest | symbol, ts, oi_usd, exchange | exchange in {binance, bybit, hyperliquid, coinalyze_agg}. Sum live exchanges; coinalyze_agg is the daily backfill - never add it to live rows for the same ts |
-| liquidations | symbol, ts, long_usd, short_usd, interval | Aggregated across exchanges (Coinalyze). interval is `1h` (live collector) or `1d` (daily backfill); use `analytics/liquidations.py:daily_liquidations()` for one pair per symbol-day, never a raw sum |
-| options_dvol | currency, ts, open/high/low/close | Deribit DVOL hourly, BTC+ETH, since 2021-04 |
-| options_chain | instrument, ts, currency, expiry, strike, option_type, mark_iv, open_interest, underlying_price, volume | Daily 00 UTC snapshots; mark_iv in % |
-| universe.parquet | rank, base, binance_symbol, bybit_symbol, hyperliquid_symbol, quote_volume | Top 50 crypto perps by Binance volume |
+## Commands (`.venv/bin/cdash <command> --help`)
 
-## Querying (DuckDB)
+- `tick` - every Hyperliquid venue into a five-minute observation, follow ranked wallets, publish a serving generation
+- `collect` - hourly Binance, Bybit, Coinalyze and Deribit reference data, plus the hourly wallet sweep
+- `daily` - options chain, Hyperliquid leaderboard (~47k wallets) and reference universe
+- `wallets stream` - always-on public trade stream into `wallet_activity`
+- `wallets rank` - daily wallet ranking (see Wallets below)
+- `brief` / `weekly` - Claude brief through `claude -p` (subscription login, no API key) and the weekly review
+- `backfill` - Hyperliquid history through the shared request budget; never publishes
+- `setups run` - log and grade pre-registered setup alerts
+- `backup` / `compact` - local DB backups and monthly retention
+- `paths` / `validate` - print runtime paths, report store counts
 
-```python
-import duckdb
-duckdb.sql("SELECT symbol, avg(rate * 8.0 / interval_h)*3*365*100 AS apr FROM read_parquet('data/funding/*.parquet', union_by_name=true) WHERE ts > now() - INTERVAL 7 DAY GROUP BY symbol ORDER BY apr DESC LIMIT 10").show()
-```
+## Data (`/home/kk/data/crypto-dashboard`)
 
-Prefer the helpers in `analytics/data_access.py`.
+- `market.duckdb` - market and wallet tables; migrations in `src/cdash/store/migrations/`.
+- `app.db` - SQLite app state: briefs, setup results, pinned wallets.
+- `serving/generations/<id>/` - immutable artifacts plus `manifest.json`; `serving/current`
+  points at the newest. Web pages read only the current generation, never the databases.
+  Generation ids never go backwards; history artifacts carry forward between ticks.
+- `spool/`, `locks/`, `status/`, `logs/`, `briefs/`, `backups/`.
+- Market writes take the database lock; readers use shared read locks.
 
-## Metric definitions
+## Wallets (Hyperliquid only)
 
-- z-scores: value vs its own trailing window (30/90/365 days), computed in `analytics/zscores.py`.
-- OI z is the z-score of the **7-day % change** in OI, not the level.
-- Regime score (`analytics/regime.py`): mean of median funding z90, funding-level 1y percentile score, median OI z90, median momentum z90, breadth score, and BTC DVOL 1y percentile score; each clipped to [-3,3]. Positive = hot/crowded, negative = washed out.
-- Crowding quadrant (`analytics/crowding.py`): per-coin label from funding z90 x OI-change z90 (crowded long / short-squeeze fuel / capitulation / apathy) at |funding z| >= 0.75 and |OI z| >= 0.50; Screener page. Falsifier: it does not predict 7d returns - see `docs/signals.md`.
-- Regime forward returns (`analytics/regime_returns.py`): median/p25/p75 BTC and universe-average 7d and 30d forward returns per quintile of the composite regime score, with contributing-coin counts; Home page. Flat across buckets, so labelled descriptive only.
-- Cross-venue funding basis (`analytics/funding_basis.py`): per-venue funding normalised to 8h (`rate * 8 / interval_h`), then Binance minus Hyperliquid and Binance minus Bybit with a 30d z-score - never averaged across venues; Positioning page.
-- RR25 (`analytics/options_metrics.py`): 25-delta call IV minus 25-delta put IV, deltas computed via Black-Scholes from mark IV (Deribit book summary has no greeks).
+The priority. Kept deliberately simple (`src/cdash/wallets/rank.py`):
+- Segment from the stream: `hl:COIN` is crypto, `hl:dex:COIN` (HIP-3) is equity and macro.
+- Vaults and market makers (turnover or trades-per-day ceilings) are excluded; the rest are
+  ranked by leaderboard 30-day PnL within each segment. Top 30 per segment, plus pinned
+  wallets, are followed: positions and fills every tick, prints rebuilt from raw fills.
+- Flow (`aggregate.stream_flow`) is net buying and selling by the top 100 ranked wallets per market.
+- The Quality scorer (`wallets/score.py`, control cohorts, S7) is parked. Do not revive
+  it, or add other venues, unless asked.
 
 ## Gotchas
 
-- Binance/Bybit/Deribit geo-block US IPs. Collection runs on the Singapore VPS (systemd --user timer `crypto-dashboard-collect`, `tools/run_hourly.sh`), which reaches every venue. Writers append to `<year>-<tag>.parquet`; the VPS writes tag `vps`, and the retired GitHub (`cloud`) and PC (`local`) writer files remain as history. Loaders dedupe across files - never read the parquet directly without deduping on the table keys.
+- Hyperliquid request budget: 800 weight per minute, shared through `ops/budget.py` with
+  realtime, hourly and bulk priorities. Wallet following is time-boxed so tick stays under
+  its 240-second deadline and collect under its 15-minute limit.
+- Binance, Bybit and Deribit block US IPs; collection only works from the VPS.
+- Secrets live in `~/.config/crypto-dashboard/secrets.env`, loaded explicitly by
+  entry points (`settings.load_secrets`). Never put keys in unit files.
+- Check page formatting in the browser after web changes, not only tests. Static assets
+  are cache-busted by content hash.
 
-- ccxt hyperliquid spot-market parsing is broken; always construct it with `{"options": {"fetchMarkets": {"types": ["swap"]}}}`.
-- Binance/Bybit `fetch_open_interest` returns contracts only; convert to USD with the last price (done in `collectors/hourly.py`).
-- Binance lists tokenized stocks/commodities as perps; the universe filter keeps only `underlyingType == "COIN"`.
-- Binance REST OI history is capped at 30 days — that's why hourly self-collection matters. The hourly collector also runs a 48h catch-up sweep (funding on every venue with `fetchFundingRateHistory`, OI on Binance only) whenever the newest stored row for a table is over 90 minutes old. Bybit and Hyperliquid expose no usable OI history endpoint, so their OI gaps stay unfillable.
-- All parquet appends dedupe on the keys in `collectors/common.py:TABLE_KEYS`; re-running anything is safe.
-- `data/` is git-ignored and exists only on the VPS (backed up by restic). Nothing commits data; GitHub Actions only runs tests. The weekly briefing (`crypto-dashboard-briefing` timer, `tools/run_briefing.sh`) commits only `briefing/reports/`.
-- `python -m collectors.prune` (run after each collection) deletes write-only leftovers: `data/_backfill_manifest.json` and other writers' `collection_health/latest-*.json`.
+## Tests
 
-System docs live in `docs/`, one file per system.
+```sh
+TMPDIR=$PWD/.scratch .venv/bin/python -m pytest tests_v2 -q -p no:cacheprovider --basetemp=.scratch/run; rm -rf .scratch
+.venv/bin/ruff check -q src tests_v2
+```
 
-## Current reliability contracts (2026-09-11)
+`/tmp` has a small quota, so tests use `.scratch/`. All tests are offline with fixtures.
 
-The current behavior is documented in `docs/analytics.md`, `docs/collectors.md`,
-`docs/vol_and_flush.md` and `docs/dashboard-and-briefing.md`; those supersede older
-behavior descriptions above. Shared loaders select complete observations by
-provenance rather than independent field maxima. New chain snapshots use actual
-capture timestamps. Daily signal panels exclude forming days; OI source selection,
-flush baselines and regime bucket boundaries do not use future observations.
-Historical universe and availability limitations remain explicit.
+## Docs
 
-Analytics imports no longer load `.env`; operational collector entry points do
-so explicitly. Run `python -m unittest discover -s tests -v` for isolated tests.
-Homepage and briefing share a quality-gated snapshot. Research and Coin Detail
-are available in the sidebar. Existing parquet files are not migrated by this
-update; provenance and membership records begin with future collection runs.
+- `docs/V2-BUILD-LOG.md` - how the app was built, phase by phase
+- `docs/hl-api-facts.md` - verified Hyperliquid API behaviour
+- `docs/setup-preregistration.md`, `docs/setup-backtests.md`, `docs/signals.md` - setup research
+- `specs/2026-12-07-v2-rebuild-plan.md` - the original plan (wallet scope since narrowed, see above)

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 UNITS = Path(__file__).resolve().parents[1] / "ops/systemd"
-WORKTREE = "/home/kk/code/crypto-dashboard-v2"
+WORKTREE = "/home/kk/code/crypto-dashboard"
 
 
 def directives(path):
@@ -56,10 +56,9 @@ def test_timers_avoid_v1_minute(path):
 
 
 @pytest.mark.parametrize("path", sorted(UNITS.glob("cdash-*.service")), ids=lambda p: p.name)
-def test_services_use_v2_paths_without_unit_secrets(path):
+def test_services_use_project_paths_without_unit_secrets(path):
     text = path.read_text()
-    assert "8501" not in text
-    assert "/home/kk/code/crypto-dashboard/" not in text
+    assert "crypto-dashboard-v2" not in text
     unit = directives(path)
     assert unit[("Service", "WorkingDirectory")] == [WORKTREE]
     environment = dict(

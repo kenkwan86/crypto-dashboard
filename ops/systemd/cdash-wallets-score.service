@@ -3,10 +3,10 @@ Description=Crypto Dashboard v2 daily wallet ranking (leaderboard + stream; Qual
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/kk/code/crypto-dashboard-v2
+WorkingDirectory=/home/kk/code/crypto-dashboard
 Environment=CDASH_DATA=/home/kk/data/crypto-dashboard
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/kk/code/crypto-dashboard-v2/.venv/bin/cdash wallets rank
+ExecStart=/home/kk/code/crypto-dashboard/.venv/bin/cdash wallets rank
 SuccessExitStatus=0 3 75
 TimeoutStartSec=30min
 Nice=5

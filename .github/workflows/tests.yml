@@ -1,6 +1,5 @@
-name: Analytics contracts
-# Tests only: on push to any branch, or manually. No scheduled runs; collection
-# and the weekly briefing run on the VPS (tools/run_hourly.sh, tools/run_briefing.sh).
+name: Tests
+# Tests only: on push to any branch, or manually. Everything scheduled runs on the VPS.
 on:
   push:
   workflow_dispatch:
@@ -9,9 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          cache: pip
-      - run: pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check -q src tests_v2
+      - run: uv run pytest tests_v2 -q -p no:cacheprovider

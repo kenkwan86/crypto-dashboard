@@ -19,7 +19,7 @@ def test_settings_and_cache(monkeypatch, tmp_path):
     settings = get_settings()
     assert settings.data == tmp_path / "data"
     assert (settings.host, settings.port, settings.hl_budget_per_minute) == (
-        "100.91.17.94", 8502, 800,
+        "100.91.17.94", 8501, 800,
     )
     monkeypatch.setenv("CDASH_DATA", str(tmp_path / "other"))
     assert get_settings() is settings
