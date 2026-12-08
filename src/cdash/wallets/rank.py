@@ -89,7 +89,7 @@ def compute(conn, now, *, settings=None, pinned=frozenset()):
     top = (markets.sort_values('notional', ascending=False).groupby('address').instrument_id
            .agg(lambda s: ', '.join(i.removeprefix('hl:') for i in s)).to_dict())
     frame['turnover'] = frame.volume_30d / frame.account_value.where(frame.account_value > 0)
-    frame['trades_per_day'] = frame.trades_7d / frame.active_days.clip(lower=1)
+    frame['trades_per_day'] = frame.trades_7d / frame.active_days.clip(lower=1).round(0)
     frame['class'] = 'directional'
     frame.loc[(frame.turnover >= MM_TURNOVER) | (frame.trades_per_day >= MM_TRADES_PER_DAY), 'class'] = 'mm_hft'
     frame.loc[frame.address.isin(settings['vaults']), 'class'] = 'vault'

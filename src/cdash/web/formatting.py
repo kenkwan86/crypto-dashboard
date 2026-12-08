@@ -53,14 +53,16 @@ def cell(value, key, now):
     if unavailable(value):
         return missing()
     if key in {'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of', 'context_ts',
-               'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end'}:
+               'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end', 'last_trade_ts'}:
         return timestamp(value, now)
     if key == 'funding_per_hour' or key.startswith('funding_change_'):
         return funding_bp(value)
-    if key.endswith('_usd') or key in {'usd', 'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'account_value', 'entry', 'average_entry', 'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h'} or key.startswith('oi_delta_'):
+    if key.endswith('_usd') or key in {'usd', 'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'account_value', 'entry', 'average_entry', 'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
+        'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d'} or key.startswith('oi_delta_'):
         return usd(value)
     if 'oi_change_' in key or key in {'funding_annualised', 'mark_oracle_premium', 'premium',
-        'win_rate', 'week_share', 'month_share', 'entry_vs_mark', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium'}:
+        'win_rate', 'week_share', 'month_share', 'entry_vs_mark', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
+        'roi_30d', 'equity_share'}:
         return percent(value)
     return number(value)
 
