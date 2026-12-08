@@ -58,7 +58,8 @@ def cell(value, key, now):
     if key == 'funding_per_hour' or key.startswith('funding_change_'):
         return funding_bp(value)
     if key.endswith('_usd') or key in {'usd', 'mark_px', 'oracle_px', 'cash_close', 'close', 'open', 'high', 'low', 'account_value', 'entry', 'average_entry', 'mark', 'liquidation_price', 'entry_vwap', 'exit_vwap', 'pnl', 'realized_pnl', 'unrealized_pnl', 'max_drawdown', 'funding', 'fees', 'change_1h', 'change_24h',
-        'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d'} or key.startswith('oi_delta_'):
+        'pnl_1d', 'pnl_7d', 'pnl_30d', 'pnl_all', 'volume_30d', 'segment_notional_7d',
+        'crypto_notional_7d', 'equity_notional_7d'} or key.startswith('oi_delta_'):
         return usd(value)
     if 'oi_change_' in key or key in {'funding_annualised', 'mark_oracle_premium', 'premium',
         'win_rate', 'week_share', 'month_share', 'entry_vs_mark', 'hit_rate', 'mean_return', 'move_since_cash_close', 'price_change_24h', 'ratio', 'cash_premium',
