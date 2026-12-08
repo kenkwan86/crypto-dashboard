@@ -30,7 +30,7 @@ def publish(paths, conn, now, run_id, stages, *, history=False):
     if not history:
         previous = open_current(paths)
         for name in HISTORY:
-            if name not in previous.manifest.get('artifacts', {}):
+            if name not in artifacts and name not in previous.manifest.get('artifacts', {}):
                 artifacts[name] = Artifact('history', pd.DataFrame(columns=['as_of', 'source']))
                 notes[name] = 'History has not been built by collect or daily yet.'
     return publish_generation(paths, artifacts, now, notes=notes)

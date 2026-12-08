@@ -59,6 +59,48 @@ def events(conn, now, scores, prints, config):
                       ['instrument_id', 'cohort', 'direction', 'first_seen_at'])
 
 
+FLOW_RANK = 100
+FLOW_DAYS = 7
+
+
+def stream_flow(conn, now, scores):
+    """Per market and UTC day: what the top-ranked wallets bought and sold on the public stream.
+
+    Every trade has a buyer and a seller, so all-wallet flow nets to zero; a ranked subset
+    does not. Rows without the buy/sell split (stream data written before it existed) are
+    left out rather than guessed.
+    """
+    ranked = scores[(scores.tradytics_rank <= FLOW_RANK) & scores['class'].eq('directional')] \
+        if {'tradytics_rank', 'class'} <= set(scores) else scores.iloc[:0]
+    columns = ['instrument', 'session_day', 'bought_usd', 'sold_usd', 'net_usd', 'wallets',
+               'wallet_addresses']
+    if ranked.empty:
+        return pd.DataFrame(columns=columns)
+    rows = conn.execute('''
+        SELECT instrument_id AS instrument, date AS session_day, address,
+            sum(buy_notional_usd) AS bought_usd, sum(sell_notional_usd) AS sold_usd
+        FROM wallet_activity
+        WHERE date > ? AND date <= ? AND buy_notional_usd IS NOT NULL
+            AND (last_ts IS NULL OR last_ts <= ?) AND address IN (SELECT unnest(?))
+        GROUP BY 1, 2, 3
+    ''', [(now - pd.Timedelta(days=FLOW_DAYS)).date(), now.date(), now,
+          sorted(set(ranked.address))]).df()
+    if rows.empty:
+        return pd.DataFrame(columns=columns)
+    rows['net_usd'] = rows.bought_usd - rows.sold_usd
+    rows['size'] = rows.net_usd.abs()
+    # Name only the five largest net contributors per market-day; the count covers all.
+    named = (rows.sort_values(['size', 'address'], ascending=[False, True])
+             .groupby(['instrument', 'session_day']).address
+             .agg(lambda s: ','.join(s.head(5))).rename('wallet_addresses'))
+    flow = rows.groupby(['instrument', 'session_day']).agg(
+        bought_usd=('bought_usd', 'sum'), sold_usd=('sold_usd', 'sum'), net_usd=('net_usd', 'sum'),
+        wallets=('address', 'nunique')).join(named).reset_index()
+    flow = flow.assign(order=flow.net_usd.abs()).sort_values(
+        ['session_day', 'order'], ascending=[False, False]).drop(columns='order')
+    return flow[columns]
+
+
 def build(conn, now, *, config=None):
     scores = selected(conn, now)
     followed = set(scores.loc[scores.followed.fillna(False), 'address'])
@@ -99,16 +141,7 @@ def build(conn, now, *, config=None):
     feed = prints[prints.address.isin(followed) & (prints.notional_usd >= 5000) &
                   (prints.last_fill_ts >= now-pd.Timedelta(days=7))].sort_values(
                       ['first_seen_at', 'last_fill_ts'], ascending=False)
-    fills = conn.execute('''SELECT * FROM wallet_fills WHERE ts <= ?
-        AND address IN (SELECT unnest(?))''',
-                         [now, sorted(followed)]).df()
-    fills = fills[fills.address.isin(followed)].copy()
-    fills['session_day'] = fills.ts.dt.date
-    fills['bought_usd'] = np.where(fills.side == 'B', fills.price*fills['size'], 0)
-    fills['sold_usd'] = np.where(fills.side == 'A', fills.price*fills['size'], 0)
-    flow = fills.groupby(['instrument', 'session_day'], as_index=False).agg(
-        bought_usd=('bought_usd', 'sum'), sold_usd=('sold_usd', 'sum'),
-        wallets=('address', 'nunique'), wallet_addresses=('address', lambda s: ','.join(sorted(set(s)))))
+    flow = stream_flow(conn, now, scores)
     bands = positions[positions.address.isin(followed | ranked)].merge(
         marks.reset_index().rename(columns={'ts': 'mark_as_of'}),
         left_on='instrument', right_on='instrument_id')

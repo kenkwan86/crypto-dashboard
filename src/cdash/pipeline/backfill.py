@@ -128,7 +128,8 @@ def backfill(paths, now, *, kind, days=None, coins=None, interval='1h', hl=None,
                         result.fail('hl:' + coin, error)
                     return [('hl:' + coin, result)]
 
-                code = execute(paths, job + '-batch', now, fetch)
+                # Rows land now; the next tick or hourly collect publishes them at a current cutoff.
+                code = execute(paths, job + '-batch', now, fetch, publish_generation=False)
                 codes.append(code)
                 emit(f'Hyperliquid {coin} {kind}; as of {now.isoformat()}; exit {code}')
         finally:

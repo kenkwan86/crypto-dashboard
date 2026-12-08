@@ -46,14 +46,13 @@ def test_routes_and_unknown(populated):
             response = client.get(route)
             assert response.status_code == 200
             assert len(response.content) < 500_000
-        assert 'ranking is noise' in client.get('/wallets').text
+        assert 'top wallets by 30-day PnL' in client.get('/wallets').text
         assert client.get('/wallet/unknown').status_code == 404
         response = client.get('/wallet/' + ADDRESS)
         assert response.status_code == (200 if populated else 404)
         if populated:
-            assert 'Marked equity curve' in response.text
+            assert 'Open positions' in response.text
             assert 'BTC: HL 1h candle closes (synthetic)' in response.text
-            assert 'BTC: HL 1h candle closes (synthetic)' in client.get('/wallets').text
             assert 'liquidation prices' in response.text
             assert len(response.content) < 500_000
             assert '0x1234…abcd' in client.get('/flow').text
@@ -97,7 +96,7 @@ def test_profile_artifact_selection_and_cutoff():
         conn.execute('INSERT INTO pinned_wallets VALUES (?, ?)', (ADDRESS, NOW.isoformat()))
     with market.write_session(paths, 'test') as conn:
         market.run_migrations(conn)
-        for address, rank in [('top', 200), ('outside', 201)]:
+        for address, rank in [('top', 100), ('outside', 101)]:
             conn.execute('''INSERT INTO wallet_scores(date,address,segment,as_of,quality_rank,metrics)
                 VALUES (?,?,'crypto',?,?,?)''', [NOW.date(), address, NOW, rank, json.dumps(dict(pnl=42, coverage_note='BTC: missing hourly marks', mark_as_of=NOW.isoformat()))])
         conn.execute('INSERT INTO wallet_daily(address,date,segment,account_value) VALUES (?,?,?,?)',
@@ -123,18 +122,6 @@ def test_web_wallets_do_not_import_duckdb():
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize('share, warning', [(.2, True), (.3, False), (.8, False)])
-def test_measured_persistence_banner(share, warning):
-    generation()
-    write(data_paths(), rank_persistence=Artifact('history', pd.DataFrame([
-        dict(segment='crypto', week_share=share, date=NOW, source='synthetic', as_of=NOW),
-        dict(segment='equity_macro', week_share=share, date=NOW, source='synthetic', as_of=NOW)])))
-    with client_for(create_app()) as client:
-        text = client.get('/wallets').text
-        assert ('ranking is noise' in text) == warning
-        assert ('below 30%' in text) == warning
-
-
 def test_flow_uses_generation_day():
     write(data_paths(), flow=Artifact('intraday', pd.DataFrame([
         dict(instrument='hl:OLD', session_day='2026-12-06', bought_usd=12, source='synthetic', as_of=NOW),
@@ -142,4 +129,5 @@ def test_flow_uses_generation_day():
     with client_for(create_app()) as client:
         text = client.get('/flow').text
         assert 'hl:TODAY' in text
-        assert 'hl:OLD' not in text
+        today = text[text.index('today (UTC)'):text.index('last 7 days')]
+        assert 'hl:TODAY' in today and 'hl:OLD' not in today

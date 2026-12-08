@@ -337,3 +337,18 @@ def wallet_budget_report(since: str = typer.Option(..., '--since')):
 
     paths = DataPaths(get_settings().data)
     typer.echo(json.dumps(Budget(paths).report(timestamp(since)), sort_keys=True))
+
+
+@wallets_app.command("rank")
+def wallet_rank_cmd(as_of: str | None = typer.Option(None, '--as-of')) -> None:
+    """Rank Hyperliquid wallets from the leaderboard and the trade stream; pick the followed set."""
+    from cdash.analytics.data_access import analytics_now
+    from cdash.logging import setup_logging
+    from cdash.wallets.rank import run
+
+    now = analytics_now(as_of)
+    paths = data_paths()
+    setup_logging("wallets-rank", paths=paths)
+    code = run(paths, now)
+    typer.echo(f'Wallet ranking as of {now.isoformat()}; source: Hyperliquid leaderboard and trade stream')
+    raise typer.Exit(code)

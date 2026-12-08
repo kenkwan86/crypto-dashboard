@@ -17,10 +17,14 @@ def build(conn, paths, now):
                     if r['pinned_at'] and pd.Timestamp(r['pinned_at']) <= now}
     scores['pinned'] = scores.address.isin(pins)
     for key in ('pnl', 'win_rate', 'profit_factor', 'max_drawdown', 'sharpe', 'trips_closed',
-                'coverage_note', 'mark_as_of'):
+                'coverage_note', 'mark_as_of',
+                # Simple ranking (wallets/rank.py): leaderboard and stream metrics.
+                'account_value', 'roi_30d', 'pnl_7d', 'pnl_1d', 'volume_30d', 'turnover',
+                'trades_per_day', 'equity_share', 'segment_notional_7d', 'top_markets',
+                'last_trade_ts'):
         scores[key] = scores.metrics.map(lambda value, key=key: json.loads(value or '{}').get(key))
     members = set(scores.loc[scores.followed.fillna(False) | scores.pinned |
-                            (scores.quality_rank <= 200) | (scores.tradytics_rank <= 200), 'address']) | pins
+                            (scores.quality_rank <= 100) | (scores.tradytics_rank <= 100), 'address']) | pins
     profiles = []
     def records(data):
         return json.loads(data.to_json(orient='records', date_format='iso'))

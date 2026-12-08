@@ -108,7 +108,6 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
         route = request.url.path
         title = next((label for _, pages in NAV_GROUPS for label, path in pages
                       if path == route), 'Market detail' if route.startswith('/m/') else 'Wallet profile')
-        phase = 4 if route in {'/wallets', '/flow', '/consensus'} or route.startswith('/wallet/') else 5 if route == '/setups' else None
         now = pd.Timestamp(datetime.now(UTC))
         sections, status = build_page(
             snapshot, '/m/' if route.startswith('/m/') else route, paths,
@@ -126,7 +125,7 @@ def create_app(paths: DataPaths | None = None, *, debug: bool = False) -> FastAP
                 wallet_state = dict(address=address, label=label, pinned=pinned)
         return templates.TemplateResponse(request=request, name='page.html', status_code=status, context={
             'snapshot': snapshot, 'nav_groups': NAV_GROUPS, 'title': title,
-            'wallet': wallet_state, 'phase': phase, 'sections': sections, 'now': now, **health_context(snapshot, now),
+            'wallet': wallet_state, 'sections': sections, 'now': now, **health_context(snapshot, now),
         })
 
     for _, pages in NAV_GROUPS:

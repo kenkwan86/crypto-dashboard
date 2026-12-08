@@ -180,7 +180,7 @@ def context_panels():
     return [placeholder('Spot vs perp leadership — context',
                         'Binance spot / perp basis: not collected. Mark / oracle premium is '
                         'shown separately; the oracle is not an observed spot trade.'),
-            placeholder('Whale liquidation clusters', 'Followed-wallet clusters arrive in phase 4')]
+            placeholder('Whale liquidation clusters', 'See the market page: clusters come from followed and top wallets.')]
 
 
 def build_page(snapshot, route, paths, *, now, instrument=None):

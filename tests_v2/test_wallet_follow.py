@@ -209,19 +209,17 @@ def test_first_seen_not_fill_time_drives_events_and_future_is_excluded():
         assert out['consensus_events'].first_seen_at.iloc[0] == NOW+pd.Timedelta(minutes=5)
 
 
-def test_flow_uses_deduped_fills_utc_days_and_independent_wallet_count():
+def test_flow_comes_from_stream_not_followed_fills():
+    """Flow moved to ranked-wallet stream activity (tests_v2/test_wallet_rank.py); fills alone add none."""
     paths = setup()
     hl, _ = client()
     try:
         result = follow.fetch(paths, NOW, hl, [], hourly=True)
         with market.write_session(paths, 'test') as conn:
             follow.write(conn, result)
-            follow.write(conn, result)
             out = aggregate.build(conn, NOW)
-            assert out['flow'].bought_usd.tolist() == [6000]
-            assert out['flow'].sold_usd.tolist() == [0]
-            assert out['flow'].wallets.tolist() == [1]
-            assert out['flow'].session_day.tolist() == [NOW.date()]
+            assert out['flow'].empty
+            assert {'net_usd', 'wallet_addresses'} <= set(out['flow'].columns)
     finally:
         hl.close()
 

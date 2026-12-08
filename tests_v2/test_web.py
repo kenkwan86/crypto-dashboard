@@ -70,7 +70,7 @@ def test_pages(populated):
             assert 'hl:UNKNOWN' in health and 'failed' in health
             assert '&lt;script&gt;failed&lt;/script&gt;' in health
             assert 'Run timings: <span title="not available:' in health
-        assert 'ranking is noise' in client.get('/wallets').text
+        assert 'top wallets by 30-day PnL' in client.get('/wallets').text
         assert 'Setup status' in client.get('/setups').text
     assert not data_paths().db_path.exists()
     assert not data_paths().app_db.exists()
