@@ -16,11 +16,32 @@ def unavailable(value):
 
 
 def number(value):
+    """Readable magnitudes: whole numbers above 1,000, two decimals above 1, four significant below."""
     if unavailable(value):
         return missing()
-    if isinstance(value, Real) and not isinstance(value, bool):
-        return format(Decimal(str(value)), ',f').rstrip('0').rstrip('.') if value % 1 else f'{value:,.0f}'
+    if isinstance(value, bool):
+        return 'yes' if value else 'no'
+    if isinstance(value, Real):
+        if not value % 1 or abs(value) >= 1000:
+            return f'{value:,.0f}'
+        if abs(value) >= 1:
+            return f'{value:,.2f}'.rstrip('0').rstrip('.')
+        digits = max(4, 4 - Decimal(str(abs(value))).adjusted() - 1)
+        return format(round(Decimal(str(value)), digits), 'f').rstrip('0').rstrip('.') or '0'
     return str(value)
+
+
+VENUES = {'binance': 'Binance', 'bybit': 'Bybit', 'coinalyze': 'Coinalyze'}
+
+
+def market(value):
+    """hl:BTC -> BTC; hl:xyz:NVDA -> NVDA · xyz; binance:BTCUSDT -> BTCUSDT · Binance."""
+    if not isinstance(value, str) or ':' not in value:
+        return value
+    parts = value.split(':')
+    if parts[0] == 'hl':
+        return parts[1] if len(parts) == 2 else f'{parts[2]} · {parts[1]}'
+    return f'{":".join(parts[1:])} · {VENUES.get(parts[0], parts[0])}'
 
 
 def usd(value):
@@ -52,8 +73,11 @@ def timestamp(value, now):
 def cell(value, key, now):
     if unavailable(value):
         return missing()
+    if key in {'instrument_id', 'instrument'}:
+        return market(value)
     if key in {'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of', 'context_ts',
-               'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end', 'last_trade_ts'}:
+               'covered_from', 'covered_to', 'position_as_of', 'mark_as_of', 'first_seen_at', 'last_fill_ts', 'open_ts', 'close_ts', 'context_as_of', 'funding_observed_at', 'aggregate_observed_at', 'window_start', 'window_end', 'last_session_close', 'start', 'end', 'last_trade_ts',
+               'first_fill_ts', 'last_ts', 'first_ts'}:
         return timestamp(value, now)
     if key == 'funding_per_hour' or key.startswith('funding_change_'):
         return funding_bp(value)
@@ -69,4 +93,4 @@ def cell(value, key, now):
 
 
 FILTERS = dict(usd=usd, percent=percent, funding_bp=funding_bp, timestamp=timestamp,
-               number=number, missing=missing, format_cell=cell)
+               number=number, market=market, missing=missing, format_cell=cell)

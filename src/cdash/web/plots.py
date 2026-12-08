@@ -19,13 +19,15 @@ def time_series(series, *, title, unit, source, as_of):
         data.append({'type': 'scatter', 'mode': 'lines', 'name': name,
                      'x': [ts for ts, _ in points], 'y': [_number(v) for _, v in points],
                      'connectgaps': False, 'line': {'color': PALETTE[index % len(PALETTE)]}})
+    # The panel heading is the title and its Source line carries provenance; meta keeps both.
+    money = unit == 'USD'
     return {'data': data, 'layout': {
-        'title': {'text': title}, 'paper_bgcolor': GROUND, 'plot_bgcolor': GROUND,
+        'paper_bgcolor': GROUND, 'plot_bgcolor': GROUND, 'margin': {'t': 16},
         'font': {'color': AXIS}, 'xaxis': {'type': 'date', 'gridcolor': GRID},
-        'yaxis': {'title': {'text': unit}, 'gridcolor': GRID, 'tickformat': ',.2f'},
-        'meta': {'source': source, 'as_of': as_of},
-        'annotations': [{'text': f'Source: {source} · As of {as_of}', 'xref': 'paper',
-                         'yref': 'paper', 'x': 0, 'y': 1.12, 'showarrow': False}],
+        'yaxis': {'title': {'text': '' if money else unit}, 'gridcolor': GRID,
+                  'tickformat': '~s' if money else ',.3~f', 'tickprefix': '$' if money else ''},
+        'legend': {'orientation': 'h', 'y': -0.15},
+        'meta': {'source': source, 'as_of': as_of, 'title': title},
     }}
 
 

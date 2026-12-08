@@ -23,3 +23,20 @@ td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .status-failed, .status-degraded, .status-busy { border-color: #b85151; }
 
 .stale-observation { opacity: .55; }
+
+/* Collapsed provenance: source and times stay one click away. */
+details.prov { margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 18px; }
+details.prov summary { cursor: pointer; width: fit-content; }
+details.prov p { margin: 4px 0 0; max-width: 110ch; }
+.panel-note { color: var(--muted); }
+/* Daily brief rendered from markdown. */
+.brief { max-width: 110ch; line-height: 21px; }
+.brief h2 { font-size: 15px; margin: 14px 0 6px; }
+.brief h2:first-child { margin-top: 4px; }
+.brief p, .brief ul, .brief ol { margin: 6px 0; }
+.brief ul, .brief ol { padding-left: 20px; }
+.brief table { width: auto; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.brief th, .brief td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--rule); }
+.brief code { font-size: 12px; }
+.brief-more { margin-top: 10px; }
+.brief-more > summary { cursor: pointer; color: var(--accent, var(--text)); font-weight: 600; }

@@ -128,6 +128,5 @@ def test_flow_uses_generation_day():
         dict(instrument='hl:TODAY', session_day='2026-12-07', bought_usd=34, source='synthetic', as_of=NOW)])))
     with client_for(create_app()) as client:
         text = client.get('/flow').text
-        assert 'hl:TODAY' in text
         today = text[text.index('today (UTC)'):text.index('last 7 days')]
-        assert 'hl:TODAY' in today and 'hl:OLD' not in today
+        assert '>TODAY<' in today and '>OLD<' not in today

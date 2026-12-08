@@ -4,9 +4,10 @@ import sqlite3
 from urllib.parse import quote
 
 import pandas as pd
+from markupsafe import Markup
 
 from . import setups
-from .formatting import cell, number, percent
+from .formatting import cell, number, percent, timestamp
 from .plots import time_series
 
 LIMITATIONS = (
@@ -20,6 +21,8 @@ LIQUIDATIONS_NOTE = (
     'Daily totals are UTC calendar days, possibly partial: hourly sums with at least 20 observations '
     'take precedence, otherwise the named daily-row fallback. Never add the two.'
 )
+ROLLING_COLUMNS = [('symbol', 'Coin'), ('total_usd', 'Total (USD)'), ('long_usd', 'Longs liquidated (USD)'),
+                   ('short_usd', 'Shorts liquidated (USD)'), ('observed_hours', 'Hours covered')]
 ROLLING_NOTE = ('Hourly rows only, last 24 complete UTC hours. Long, short and total are USD observed sums; '
                 'coverage identifies missing hours. No daily fallback or zero fill. Coins with no rows are unavailable.')
 FLUSH_NOTE = (
@@ -43,25 +46,60 @@ def display(value, percent_value=False):
     return percent(value) if percent_value else number(value)
 
 
-def provenance(data):
+PROVENANCE_COLUMNS = ('source', 'as_of', 'run_id', 'writer', 'ingested_at', 'import_source')
+TIME_COLUMNS = ('observed_at', 'ts', 'hour', 'day', 'date')
+WORDS = {'usd': '(USD)', 'oi': 'OI', 'hl': 'HL', 'apr': 'APR', 'pct': '%', 'dvol': 'DVOL',
+         'iv': 'IV', 'rr25': 'RR25', 'pnl': 'PnL', 'roi': 'ROI', 'utc': 'UTC', 'id': ''}
+
+
+NAMES = {'instrument_id': 'Market', 'instrument': 'Market', 'symbol': 'Coin', 'base': 'Coin'}
+
+
+def label(column):
+    """long_usd -> Long (USD); oi_change_24h -> OI change 24h."""
+    if column in NAMES:
+        return NAMES[column]
+    words = [WORDS.get(w.lower(), w) for w in str(column).split('_')]
+    text = ' '.join(w for w in words if w).strip() or str(column)
+    return text[0].upper() + text[1:]
+
+
+def _when(values, now=None):
+    try:
+        stamps = pd.to_datetime(values, utc=True)
+    except (TypeError, ValueError):
+        return f'{values.min()} to {values.max()}'
+    first, last = stamps.min(), stamps.max()
+    now = now if now is not None else last
+    return str(timestamp(first, now)) if first == last else f'{timestamp(first, now)} to {timestamp(last, now)}'
+
+
+def provenance(data, now=None):
+    """One readable line: where the rows come from and when they were observed."""
     parts = []
-    for name in ('source', 'ts', 'observed_at', 'hour', 'day', 'date', 'cash_date', 'as_of'):
+    if 'source' in data and data['source'].notna().any():
+        parts.append(', '.join(sorted(data['source'].dropna().astype(str).unique())))
+    for name in ('ts', 'observed_at', 'hour', 'day', 'date', 'cash_date'):
         if name in data and data[name].notna().any():
-            values = data[name].dropna().astype(str)
-            value = ', '.join(sorted(values.unique())) if name == 'source' else f'{values.min()} to {values.max()}'
-            parts.append(f'{name.replace("_", " ")}: {value}')
-    return ' · '.join(parts) or 'Source and observation time: Not available'
+            parts.append(f'observed {_when(data[name].dropna(), now)}')
+            break
+    if 'as_of' in data and data['as_of'].notna().any():
+        parts.append(f'computed {_when(data["as_of"].dropna(), now)}')
+    return ' · '.join(parts) or 'Source and observation time not available'
 
 
 def panel(snapshot, artifact, title, columns=None, *, data=None, note='', chart=None, limit=None):
     data = frame(snapshot, artifact) if data is None else data
-    columns = columns or [(c, c.replace('_', ' ')) for c in data.columns]
-    # Keep row provenance even when a panel combines observations from different times.
-    columns = list(columns)
+    columns = columns or [(c, label(c)) for c in data.columns
+                          if c not in PROVENANCE_COLUMNS and c not in {'stale', 'stale_since', 'listing_hidden'}]
+    # Source and computation time go to the collapsed source line. An observation-time
+    # column is added only when rows were observed at different times.
+    columns = [(c, t) for c, t in columns if c in data or c in {'change'}] or list(columns)
     keys = {c for c, _ in columns}
-    for c in ('observed_at', 'ts', 'hour', 'day', 'date', 'source', 'as_of'):
-        if c in data and c not in keys:
-            columns.append((c, c.replace('_', ' ')))
+    for c in TIME_COLUMNS:
+        if c in data and c not in keys and data[c].nunique(dropna=True) > 1:
+            columns.append((c, 'Observed' if c in {'ts', 'observed_at'} else label(c)))
+            break
     rows = []
     limit = min(limit or 200, 200)
     shown = data.head(limit)
@@ -82,13 +120,23 @@ def panel(snapshot, artifact, title, columns=None, *, data=None, note='', chart=
     notes = snapshot.manifest.get('notes', {})
     missing = notes.get(artifact, 'No published observations for this selection.')
     component_notes = [str(v) for k, v in notes.items() if k.startswith(artifact + '.')]
-    return {'title': title, 'columns': [label for _, label in columns], 'rows': rows,
-            'note': note, 'empty': str(missing), 'provenance': provenance(data),
+    return {'title': title, 'columns': [text for _, text in columns], 'rows': rows,
+            'note': note, 'empty': str(missing), 'provenance': provenance(data, snapshot.as_of),
             'component_notes': component_notes, 'chart': chart, 'shown': len(shown), 'total': len(data)}
 
 
 def placeholder(title, note):
     return {'title': title, 'note': note, 'rows': [], 'empty': '', 'columns': []}
+
+
+SOURCES = {'hyperliquid': 'HL', 'binance': 'Binance', 'bybit': 'Bybit', 'coinalyze': 'Coinalyze',
+           'coinalyze_agg': 'Coinalyze daily', 'deribit': 'Deribit', 'hud': 'Cash close'}
+
+
+def short_source(value):
+    """coinalyze:valid_history_zero_fill -> Coinalyze; hyperliquid:metaAndAssetCtxs -> HL."""
+    head = str(value).split(':')[0].split('/')[0].strip().lower()
+    return SOURCES.get(head, head.replace('_', ' ').capitalize())
 
 
 def chart_panel(snapshot, artifact, title, values, *, data=None, time='ts', group=None, unit='USD', note=''):
@@ -103,10 +151,14 @@ def chart_panel(snapshot, artifact, title, values, *, data=None, time='ts', grou
                 if column in subset:
                     points = subset.sort_values(time).tail(200)
                     multiplier = 10000 if column == 'funding_per_hour' else 1
-                    series[f'{" / ".join(map(str, name)) if isinstance(name, tuple) else name} {label}'.strip()] = [
+                    parts = name if isinstance(name, tuple) else (name,)
+                    named = ' / '.join(short_source(v) if c == 'source' else str(v)
+                                       for c, v in zip(group_columns or [None], parts, strict=False) if str(v))
+                    series[f'{named} {label}'.strip()] = [
                         (str(t), None if pd.isna(v) else float(v) * multiplier)
                         for t, v in zip(points[time], points[column], strict=True)]
-    cutoff = provenance(data[['as_of']]) if 'as_of' in data else 'Not available'
+    cutoff = (f"computed {pd.Timestamp(data['as_of'].max()):%Y-%m-%d %H:%M UTC}"
+              if 'as_of' in data and data['as_of'].notna().any() else 'Not available')
     figure = time_series(series, title=title, unit=unit, source=provenance(data),
                          as_of=cutoff) if series else None
     # Charts carry their own timestamp axis; the table retains exact values and provenance.
@@ -155,25 +207,48 @@ def daily_brief(paths, now):
         return placeholder('Daily brief', NO_BRIEF)
     rows.sort(key=lambda row: row[0])
     created, ts, body, status, reason = rows[-1]
-    lines = []
+    warning = ''
     if status == 'failed':
-        lines.append(f'The latest daily brief failed ({created:%Y-%m-%d %H:%M UTC}): {reason or "no reason recorded"}.')
+        warning = f'The latest daily brief failed ({created:%d %b %H:%M UTC}): {reason or "no reason recorded"}.'
         good = [row for row in rows if row[3] != 'failed']
         if not good:
-            return {**placeholder('Daily brief', lines[0]), 'pre': True}
+            return placeholder('Daily brief', warning)
         created, ts, body, status, reason = good[-1]
-        lines.append('Last successful brief follows.')
-    lines.append(f'{body}\nSource: app.db daily brief · As of {ts}')
-    return {**placeholder('Daily brief', '\n'.join(lines)), 'pre': True}
+        warning += ' Showing the last successful brief.'
+    section = placeholder('Daily brief', warning)
+    section.update(html=brief_html(body), provenance=f'app.db daily brief · as of {ts:%d %b %Y %H:%M UTC}')
+    return section
+
+
+def brief_html(body):
+    """Markdown to HTML with raw HTML disabled; the first section shows, the rest folds."""
+    from markdown_it import MarkdownIt
+    md = MarkdownIt('commonmark', {'html': False}).enable('table')
+    text = (body or '').strip()
+    cut = text.find('\n## ', text.find('## ') + 3 if text.startswith('## ') else 0)
+    head, rest = (text[:cut], text[cut:]) if cut > 0 else (text, '')
+    html = md.render(head)
+    if rest.strip():
+        html += '<details class="brief-more"><summary>Full brief</summary>' + md.render(rest) + '</details>'
+    return Markup(html)
 
 
 MARKET_COLUMNS = [('instrument_id', 'Market'), ('mark_px', 'Price (USD)'),
                   ('oi_usd', 'OI (USD)'), ('oi_change_1h', 'OI change 1h'),
                   ('oi_change_24h', 'OI change 24h'), ('oi_change_7d', 'OI change 7d'),
                   ('funding_per_hour', 'Funding / hour'), ('funding_annualised', 'Funding annualised'),
-                  ('funding_status', 'Funding baseline'),
-                  ('funding_observed_at', 'Funding observed'), ('funding_source', 'Funding source'),
                   ('premium', 'Venue premium'), ('mark_oracle_premium', 'Mark / oracle premium')]
+HIP3_COLUMNS = MARKET_COLUMNS[:8] + [('funding_status', 'Funding baseline')] + MARKET_COLUMNS[8:]
+
+
+def order_markets(data):
+    """Fresh before stale, Hyperliquid before reference venues, then by OI."""
+    if data.empty or 'instrument_id' not in data:
+        return data
+    keys = pd.DataFrame({'stale': data['stale'].fillna(False).astype(bool) if 'stale' in data else False,
+                         'venue': ~data.instrument_id.str.startswith('hl:'),
+                         'oi': -data['oi_usd'].fillna(0) if 'oi_usd' in data else 0}, index=data.index)
+    return data.loc[keys.sort_values(['stale', 'venue', 'oi'], kind='stable').index]
 
 
 def context_panels():
@@ -209,23 +284,30 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
         heat = heat.nlargest(30, 'oi_usd') if 'oi_usd' in heat else heat
         heat_panel = panel(snapshot, 'latest_snapshots', 'Funding heat by market',
                           [('instrument_id', 'Market'), ('oi_usd', 'OI'),
-                           ('funding_per_hour', 'Funding / hour'), ('funding_annualised', 'Annualised'), ('funding_observed_at', 'Funding observed'),
-                           ('funding_source', 'Funding source')], data=heat)
+                           ('funding_per_hour', 'Funding / hour'), ('funding_annualised', 'Annualised')], data=heat)
         heat_panel['market_links'] = True
         add(heat_panel)
         sections.extend(home(snapshot))
         rolling = frame(snapshot, 'liquidations_24h')
         top = rolling.nlargest(10, 'total_usd') if 'total_usd' in rolling else rolling
-        cascade = panel(snapshot, 'liquidations_24h', 'Cascade monitor — rolling 24h liquidations', data=top, note=ROLLING_NOTE)
+        cascade = panel(snapshot, 'liquidations_24h', 'Cascade monitor — rolling 24h liquidations', ROLLING_COLUMNS,
+                        data=top, note=ROLLING_NOTE)
         hourly = frame(snapshot, 'liquidations_hourly')
         cascade['chart'] = chart_panel(snapshot, 'liquidations_hourly', 'Last 24h liquidations — observed hourly sums',
                                       [('long_usd', 'Long'), ('short_usd', 'Short')], data=hourly)['chart']
         add(cascade)
         movers = frame(snapshot, 'movers')
         if {'metric', 'period', 'direction'} <= set(movers):
-            movers = movers.groupby(['metric', 'period', 'direction'], sort=False).head(5)
-        add(panel(snapshot, 'movers', 'Biggest OI and funding movers — 1h / 24h', data=movers,
-                  note='Top five per metric, period and direction. Funding changes in bp per hour.'))
+            movers = movers.groupby(['metric', 'period', 'direction'], sort=False).head(5).copy()
+            movers['direction'] = movers.direction.str.capitalize()
+            for metric, title, note in [('oi', 'OI movers — 1h / 24h', 'Top five up and down per period.'),
+                                        ('funding', 'Funding movers — 1h / 24h',
+                                         'Top five up and down per period; change in bp per hour.')]:
+                add(panel(snapshot, 'movers', title, [('instrument_id', 'Market'), ('period', 'Period'),
+                          ('direction', 'Direction'), ('change', 'Change')],
+                          data=select(movers, 'metric', metric), note=note))
+        else:
+            add(panel(snapshot, 'movers', 'OI movers and funding movers', data=movers))
         closed = select(frame(snapshot, 'offhours_board'), 'cash_session_open', False)
         if not closed.empty:
             closed = closed.loc[closed.move_since_cash_close.abs().nlargest(10).index]
@@ -246,28 +328,26 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
                                   'binance_bybit_apr_%', 'source', 'as_of', 'ts', 'stale'] if c in cross]
             cross = cross[fields].rename(columns={c: 'context_' + c for c in ['source', 'as_of', 'ts', 'stale']})
             crypto = crypto.merge(cross, left_on='base', right_on='symbol', how='left', validate='many_to_one')
-        crypto_columns = MARKET_COLUMNS + [
-            ('aggregate_oi_usd', 'Aggregate OI (Coinalyze)'), ('aggregate_observed_at', 'Aggregate observed'),
-            ('aggregate_source', 'Aggregate source'),
-            ('funding_z90', 'Funding z90'), ('crowding', 'Crowding — context'),
-            ('binance_hyperliquid_apr_%', 'Binance minus HL (annual percentage points)'),
-            ('binance_bybit_apr_%', 'Binance minus Bybit (annual percentage points)'),
-            ('context_source', 'Context source'), ('context_ts', 'Basis observation'),
-            ('context_as_of', 'Context cutoff'), ('context_stale', 'Basis stale')]
+        crypto_columns = MARKET_COLUMNS[:8] + [
+            ('aggregate_oi_usd', 'All-exchange OI (Coinalyze)'),
+            ('funding_z90', 'Funding z90'), ('crowding', 'Crowding'),
+            ('binance_hyperliquid_apr_%', 'Basis Binance − HL (APR pts)'),
+            ('binance_bybit_apr_%', 'Basis Binance − Bybit (APR pts)')] + MARKET_COLUMNS[8:]
+        crypto = order_markets(crypto)
         majors = crypto.loc[crypto.base.isin(['BTC', 'ETH', 'SOL', 'HYPE'])] if 'base' in crypto else crypto.iloc[:0]
         add(panel(snapshot, 'latest_snapshots', 'Crypto majors', crypto_columns, data=majors))
         add(panel(snapshot, 'latest_snapshots', 'Crypto universe', crypto_columns, data=crypto, note=LIQUIDATIONS_NOTE))
         add(panel(snapshot, 'crypto_cross_section', 'Funding z90, cross-venue basis and crowding context', [
             ('symbol', 'Coin'), ('funding_z90', 'Funding z90'), ('oi_src', 'OI source'),
-            ('binance_hyperliquid_apr_%', 'Binance minus HL (annual percentage points)'),
-            ('binance_bybit_apr_%', 'Binance minus Bybit (annual percentage points)'),
-            ('crowding', 'Crowding — context'), ('stale', 'Basis stale')], note=LIMITATIONS))
-        add(panel(snapshot, 'liquidations_24h', 'Rolling 24h liquidations per coin', note=ROLLING_NOTE))
+            ('binance_hyperliquid_apr_%', 'Basis Binance − HL (APR pts)'),
+            ('binance_bybit_apr_%', 'Basis Binance − Bybit (APR pts)'),
+            ('crowding', 'Crowding'), ('stale', 'Basis stale')], note=LIMITATIONS))
+        add(panel(snapshot, 'liquidations_24h', 'Rolling 24h liquidations per coin', ROLLING_COLUMNS, note=ROLLING_NOTE))
         add(panel(snapshot, 'liquidations_daily', 'Liquidations — daily history', note=LIQUIDATIONS_NOTE, limit=200))
         sections.extend(context_panels()[:1])
     elif route == '/tradfi':
         board = frame(snapshot, 'offhours_board')
-        for bucket, label in [('index', 'Index'), ('equity', 'Single-stock and ETF'),
+        for bucket, heading in [('index', 'Index'), ('equity', 'Single-stock and ETF'),
                               ('pre_ipo', 'Pre-IPO'), ('commodity', 'Commodity'), ('fx', 'FX'),
                               ('unclassified', 'Unclassified')]:
             data = select(latest, 'bucket', bucket)
@@ -286,11 +366,11 @@ def build_page(snapshot, route, paths, *, now, instrument=None):
                 data.loc[valid, 'cash_status'] = 'completed daily close only; not live cash'
                 data.loc[valid & opened, 'cash_premium'] = data.mark_px / data.cash_close - 1
                 data.loc[opened, 'move_since_cash_close'] = float('nan')
-            add(panel(snapshot, 'latest_snapshots', label + ' perps', MARKET_COLUMNS + [
-                ('cash_premium', 'Premium to completed cash close (open session)'),
-                ('move_since_cash_close', 'Off-hours move vs cash close'), ('cash_status', 'Cash reference status'),
-                ('cash_date', 'Cash date'), ('cash_source', 'Cash source'), ('calendar_source', 'Calendar source')],
-                data=data, note='Cash references are completed daily closes, not intraday quotes. Funding baseline is 0.000625% per hour for pinned HIP-3 markets (serving contract).'))
+            add(panel(snapshot, 'latest_snapshots', heading + ' perps', HIP3_COLUMNS + [
+                ('cash_premium', 'Premium to cash close'),
+                ('move_since_cash_close', 'Off-hours move'), ('cash_status', 'Cash reference'),
+                ('cash_date', 'Cash date'), ('cash_source', 'Cash source')],
+                data=order_markets(data), note='Cash references are completed daily closes, not intraday quotes. Funding baseline is 0.000625% per hour for pinned HIP-3 markets (serving contract).'))
         sections.extend(positioning(snapshot))
     elif route == '/m/':
         market = select(latest, 'instrument_id', instrument)

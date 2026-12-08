@@ -18,7 +18,11 @@ def provider(name):
 def summaries(sources, now):
     groups = {label: [] for label in PROVIDERS}
     for item in sources:
-        if not item['source'].lower().startswith('backfill-'):
+        name = item['source'].lower()
+        # Per-wallet request errors belong on Data health; the chip tracks the stream and follow job.
+        if name.startswith(('wallet-position:', 'wallet-fills:', 'wallet-follow:')):
+            continue
+        if not name.startswith('backfill-'):
             groups.setdefault(provider(item['source']), []).append(item)
     chips = []
     for label in groups:

@@ -131,7 +131,7 @@ def test_home_shows_latest_brief_then_failure(monkeypatch):
     briefs.daily(data_paths(), LATER)
     with client_for(create_app()) as client:
         home = client.get('/').text
-        assert 'Bottom line: positioning is calm.' in home and 'As of 2026-12-07' in home
+        assert 'Bottom line: positioning is calm.' in home and 'as of 07 Dec 2026' in home
     monkeypatch.setattr(briefs.subprocess, 'run', fake_claude([], code=1))
     briefs.daily(data_paths(), LATER + pd.Timedelta('1s'))
     with client_for(create_app()) as client:

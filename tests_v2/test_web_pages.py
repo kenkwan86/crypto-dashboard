@@ -18,11 +18,11 @@ from tests_v2.test_web import client_for
 
 ROUTES = {
     '/': ['No daily brief has been generated yet', 'Live setups', 'Leverage map', 'Followed wallets',
-          'Cascade monitor', 'Biggest OI and funding movers', 'Regime context'],
+          'Cascade monitor', 'OI movers', 'Regime context'],
     '/crypto': ['Crypto majors', 'Crypto universe', 'Funding / hour', 'Funding z90',
-                'Binance minus HL', 'Crowding — context', 'Rolling 24h liquidations'],
+                'Basis Binance − HL', 'Crowding', 'Rolling 24h liquidations'],
     '/tradfi': ['Index perps', 'Single-stock and ETF perps', 'Pre-IPO perps', 'Commodity perps',
-                'Cash reference status', 'Followed-wallet consensus'],
+                'Cash reference', 'Followed-wallet consensus'],
     '/leverage': ['OI by asset class', 'OI over time — Venue', 'OI up / price flat',
                   'Build leaderboard', 'Unwind leaderboard', 'Whale liquidation clusters'],
     '/liquidations': ['Daily liquidations', 'Flush events', 'Flush after-effects', 'not independent'],
@@ -115,7 +115,7 @@ def test_brief_is_read_only_and_cutoff_bound():
         ])
     before = paths.app_db.read_bytes()
     result = daily_brief(paths, pd.Timestamp(NOW))
-    assert 'safe escaped body' in result['note'] and 'future brief' not in result['note']
+    assert 'safe escaped body' in str(result['html']) and 'future brief' not in str(result['html'])
     populated()
     with client_for(create_app()) as client:
         text = client.get('/').text
@@ -147,7 +147,7 @@ def test_closed_cash_and_divergence_selection():
     sections, _ = build_page(snap, '/leverage', data_paths(), now=pd.Timestamp(NOW))
     divergence = next(s for s in sections if s['title'].startswith('OI up'))
     assert len(divergence['rows']) == 1
-    assert divergence['rows'][0][0]['text'] == 'hl:BTC'
+    assert divergence['rows'][0][0]['text'] == 'BTC'
 
 
 def test_basis_units_and_oracle_context():
@@ -156,8 +156,8 @@ def test_basis_units_and_oracle_context():
     sections, _ = build_page(snap, '/crypto', data_paths(), now=pd.Timestamp(NOW))
     universe = next(s for s in sections if s['title'] == 'Crypto universe')
     row = dict(zip(universe['columns'], universe['rows'][0], strict=True))
-    assert row['Binance minus HL (annual percentage points)']['text'] == '2.5'
-    assert row['Binance minus Bybit (annual percentage points)']['text'] == '-1.5'
+    assert row['Basis Binance − HL (APR pts)']['text'] == '2.5'
+    assert row['Basis Binance − Bybit (APR pts)']['text'] == '-1.5'
     sections, _ = build_page(snap, '/m/', data_paths(), now=pd.Timestamp(NOW), instrument='hl:BTC')
     premium = next(s for s in sections if s['title'] == 'Premium history')
     trace = next(t for t in premium['chart']['data'] if 'Mark / oracle' in t['name'])
@@ -226,7 +226,7 @@ def test_large_generation_page_budgets_and_limits():
         assert len(home.content) < 400_000
         assert len(liquidations.content) < 1_000_000
         assert 'All crypto markets' in home.text
-        assert 'showing 200 of 700' in client.get('/crypto').text
+        assert 'Showing 200 of 700' in client.get('/crypto').text
         assert home.text.count('class="pchart"') == 1
 
 
@@ -271,5 +271,5 @@ def test_stale_listings_and_aggregate_funding_heat():
         assert '/m/coinalyze:BTC' not in home
         assert '/m/hl:BTC' not in home
         crypto = client.get('/crypto').text
-        assert 'Aggregate OI (Coinalyze)' in crypto
+        assert 'All-exchange OI (Coinalyze)' in crypto
         assert '/m/coinalyze:BTC' not in crypto
