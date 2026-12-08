@@ -61,7 +61,10 @@ The priority. Kept deliberately simple (`src/cdash/wallets/rank.py`, `screen.py`
   the Flow page also rolls followed-wallet prints of the last 4h into one row per wallet,
   market and side, with the wallet's PnL on that position now.
 - Consensus shows the dominant side's size-weighted entry and PnL (+ = in profit); 1h/24h
-  changes treat a wallet observed then with no position as zero.
+  changes use wallets observed at both times and show when they hold >= 80% of the market.
+- Market pages list each followed wallet's position (entry, PnL on entry cost, leverage,
+  liquidation distance); market tables carry followed-wallet net and long/short counts;
+  liquidation clusters say which side liquidates and at what price.
 - The Quality scorer (`wallets/score.py`, control cohorts, S7) is parked. Do not revive
   it, or add other venues, unless asked.
 
